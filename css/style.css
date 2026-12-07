@@ -1401,3 +1401,4 @@ body.buddy-on { padding-bottom: 96px; }
   .buddy-dock.pop .buddy-dock-bubble,
   .buddy-dock.pop .buddy-dock-face { animation: none; }
 }
+.buddy-talk-level .chips + .buddy-talk-title { margin-top: 14px; } /* 「おしゃべり度」と「声」のあいだ */

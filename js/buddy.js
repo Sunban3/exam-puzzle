@@ -7,6 +7,7 @@
   const KEY = "exam-puzzle:buddy";             // "onee" か "off"
   const TALK_KEY = "exam-puzzle:buddy-talk";   // おしゃべり度 "lots" / "normal" / "quiet"
   const SEEN_KEY = "exam-puzzle:buddy-seen";   // 最後に会った日(久しぶりかどうか)
+  const VOICE_KEY = "exam-puzzle:buddy-voice"; // 声 "on" / "off"
   const NAME = "ステラ姉さん";
   const SVG = "http://www.w3.org/2000/svg";
   const BUBBLE_MS = 9000;                      // 吹き出しを出しておく時間
@@ -30,6 +31,7 @@
   // {rate} は正解率に置き換わる
   const LINES = {
     hello: ["Hi! 今日から一緒にやろうね。なんでも話して♡", "Hey hey! ステラよ。間違えたら全部聞かせてね"],
+    voiceTest: ["Hello! 聞こえる？ステラよ。声でも応援するね", "Can you hear me? よかった、これで一緒にしゃべれるね"],
     // サイトを開いたとき(時間帯で変わる)
     greetMorning: ["Good morning! 朝から勉強、えらすぎない？", "おはよ〜！コーヒー飲んだ？私はもう2杯目"],
     greetDay: ["Hi! お昼の勉強タイムね、一緒にやろ", "Hey! 今日もちょっとずつ、いこ"],
@@ -88,7 +90,7 @@
 
   // セリフの種類ごとの表情
   const FACE = {
-    hello: "happy", greetMorning: "happy", greetDay: "happy", greetEvening: "listen", greetLate: "surprised",
+    hello: "happy", voiceTest: "happy", greetMorning: "happy", greetDay: "happy", greetEvening: "listen", greetLate: "surprised",
     welcomeBack: "happy", question: "listen", questionCalc: "listen", questionB: "listen", revenge: "happy",
     idle1: "listen", idle2: "listen", view: "happy",
     correct: "happy", streak3: "happy", streak5: "happy", streak10: "happy",
@@ -108,6 +110,62 @@
   const talkLevel = () => (TALK_LEVELS.some((t) => t.key === storage.get(TALK_KEY)) ? storage.get(TALK_KEY) : "normal");
 
   const enabled = () => storage.get(KEY) === "onee";
+  const voiceOn = () => storage.get(VOICE_KEY) === "on";
+
+  // ===== 声(ブラウザの読み上げ機能 Web Speech API) =====
+  // 英語の部分は英語の声、日本語の部分は日本語の声で読む(日本語の声で英語を読むと、カタカナ読みになるため)
+  const synth = window.speechSynthesis || null;
+  // 女性っぽい声として知られている名前(端末によって入っている声が違う。なければ、その言語のどれか)
+  const PREFERRED = {
+    ja: /Kyoko|O-ren|Haruka|Nanami|Ayumi|Mizuki|Google 日本語/i,
+    en: /Samantha|Ava|Allison|Susan|Zira|Jenny|Aria|Google US English/i,
+  };
+  function voiceFor(lang) {
+    if (!synth) return null;
+    const short = lang.slice(0, 2);
+    const voices = synth.getVoices().filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(short));
+    return voices.find((v) => PREFERRED[short].test(v.name)) || voices[0] || null;
+  }
+
+  // セリフを、英語のかたまりと日本語のかたまりに分ける
+  //   "Oh my god!! 天才じゃん!!" → ["Oh my god!!", "天才じゃん!!"]
+  function splitByLanguage(line) {
+    const text = line.replace(/[♡〜]/g, " ").replace(/\.{2,}|…/g, "、"); // 読み上げで変な音になる記号を整える
+    return (text.match(/[A-Za-z][A-Za-z'’,.!?\s-]*|[^A-Za-z]+/g) || [])
+      .map((t) => t.trim())
+      .filter((t) => t && !/^[\s、。!！?？,.]+$/.test(t)) // 記号だけのかたまりは読まない
+      .map((t) => ({ text: t, lang: /^[A-Za-z]/.test(t) ? "en-US" : "ja-JP" }));
+  }
+
+  function stopVoice() {
+    try {
+      if (synth) synth.cancel();
+    } catch {
+      /* 止められなくても、続ける */
+    }
+  }
+
+  function speak(line) {
+    if (!synth || !voiceOn()) return;
+    // 読み上げは、端末やブラウザの状態によって失敗することがある
+    // 声が出なくても、答える・次へ進むなどの処理は絶対に止めないように、ここでエラーを受け止める
+    try {
+      synth.cancel(); // 前のセリフを読んでいる途中なら止めて、新しい方を読む
+      splitByLanguage(line).forEach(({ text, lang }) => {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = lang;
+        const v = voiceFor(lang);
+        if (v) u.voice = v;
+        u.rate = lang === "en-US" ? 1.0 : 1.1;
+        u.pitch = 1.2; // 少し高め(明るい感じ)
+        synth.speak(u); // 順番に読まれる(前のかたまりが終わってから次)
+      });
+    } catch {
+      /* 声は出せなかったけど、吹き出しの文字は出ているので、そのまま続ける */
+    }
+  }
+  // 声の一覧は、あとから読み込まれることがあるので、そのときに選び直せるようにしておく
+  if (synth && "onvoiceschanged" in synth) synth.onvoiceschanged = () => {};
 
   // 同じセリフが続かないように、前回と違うものを選ぶ
   const lastLine = {};
@@ -224,6 +282,7 @@
     lastSpokeAt = Date.now();
     setFace(FACE[kind] || "happy");
     textEl.textContent = line;
+    speak(line);
     bubble.hidden = false;
     // 話すたびに、ぴょこっと動く(アニメーションを最初から)
     dock.classList.remove("pop");
@@ -325,6 +384,34 @@
     drawChips();
     talk.append(chips);
 
+    // 声のあり・なし
+    talk.append(make("p", "buddy-talk-title", "声"));
+    const voiceChips = make("div", "chips");
+    function drawVoice() {
+      voiceChips.replaceChildren(
+        ...[
+          { key: "off", label: "なし" },
+          { key: "on", label: "あり" },
+        ].map((o) => {
+          const c = make("button", "chip", o.label);
+          c.type = "button";
+          c.setAttribute("aria-pressed", String((voiceOn() ? "on" : "off") === o.key));
+          c.disabled = o.key === "on" && !synth; // 読み上げが使えないブラウザでは選べない
+          c.addEventListener("click", () => {
+            storage.set(VOICE_KEY, o.key);
+            drawVoice();
+            // 押した今しゃべる(iPhone・iPad は、画面を触ったときでないと最初の声を出せないため)
+            if (o.key === "on") say("voiceTest");
+            else stopVoice();
+          });
+          return c;
+        })
+      );
+    }
+    drawVoice();
+    talk.append(voiceChips);
+    if (!synth) talk.append(make("p", "an-note", "このブラウザは読み上げに対応していないので、声は出せません"));
+
     profile.replaceChildren(head, table, talk);
     profile.showModal ? profile.showModal() : profile.setAttribute("open", "");
   }
@@ -342,7 +429,10 @@
     dock.hidden = !on;
     document.body.classList.toggle("buddy-on", on); // 下に余白をつけて、ドックが中身を隠さないように
     if (on) setFace("happy");
-    else stopIdle();
+    else {
+      stopIdle();
+      stopVoice(); // オフにしたら、しゃべっている途中でも止める
+    }
   }
   toggle.addEventListener("click", () => {
     storage.set(KEY, enabled() ? "off" : "onee");
@@ -352,5 +442,5 @@
   apply();
   if (enabled()) setTimeout(greet, 600);
 
-  window.App.buddy = { enabled, say, onQuestion, onAnswered, onView, stopIdle, answerKind, summaryKind };
+  window.App.buddy = { splitByLanguage, enabled, say, onQuestion, onAnswered, onView, stopIdle, answerKind, summaryKind };
 })();
