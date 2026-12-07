@@ -1197,3 +1197,65 @@ body.is-drawing * {
 .choice-confirm button:disabled { opacity: 0.45; cursor: default; }
 /* 選択肢を隠したときは、決定ボタンも一緒に隠す(用語あてはめの、あてはめ問題のとき) */
 .choices[hidden] + .choice-confirm { display: none; }
+
+/* ===== エンドレス ===== */
+.endless {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--border);
+}
+.endless-title { margin: 0 0 4px; font-weight: 800; }
+.endless-info { margin: 0 auto 12px; max-width: 30em; color: var(--muted); font-size: 0.85rem; }
+.endless-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 26rem;
+  margin: 0 auto;
+}
+.endless-kind {
+  display: grid;
+  gap: 2px;
+  padding: 10px 6px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+.endless-kind:hover:not(:disabled) { background: var(--accent-soft); }
+.endless-kind:active:not(:disabled) { transform: scale(0.96); }
+.endless-kind:disabled { opacity: 0.35; cursor: not-allowed; }
+.endless-kind-name { font-weight: 800; }
+.endless-kind-count { font-size: 0.75rem; color: var(--muted); }
+/* 解いている間に出す「ここで終わる」の帯 */
+.endless-bar {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 6px 6px 6px 14px;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 0.9rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.endless-bar button {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}

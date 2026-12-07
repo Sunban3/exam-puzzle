@@ -8,6 +8,14 @@
   const STEP = 5;
   const DEFAULT_COUNT = 15;
   const CALC_EVERY = 5; // 計算問題を何問ごとに入れるか
+  const ENDLESS_CHUNK = 10; // エンドレスで、一度に選ぶ問題の数(出し終わったら選び直す)
+
+  // エンドレスの種類：どの問題を出すか
+  const ENDLESS_KINDS = [
+    { key: "knowledge", label: "知識だけ", match: (q) => !q.calc },
+    { key: "calc", label: "計算だけ", match: (q) => Boolean(q.calc) },
+    { key: "mix", label: "ミックス", match: () => true },
+  ];
 
   // player に必要なもの:
   //   questions() … いまの絞り込みで出せる問題の配列
@@ -36,6 +44,11 @@
       summaryBody: $("summary-body"),
       again: $("again"),
       back: $("back"),
+      // エンドレス(置き場所があるモードだけ。なければ null のまま)
+      endlessKinds: $("endless-kinds"),
+      endlessBar: $("endless-bar"),
+      endlessNow: $("endless-now"),
+      end: $("end"),
     };
 
     // 何問ずつ増減するか・最初は何問か(モードごとに変えられる)
@@ -49,6 +62,7 @@
       queue: [],            // 出題する問題の番号の列
       pos: 0,               // いま何問目か(0から)
       results: [],          // { q, ok, seconds?, over? } の列(seconds はかかった秒数)
+      endless: null,        // エンドレス中なら、その種類(ENDLESS_KINDS の1つ)
     };
 
     function loadTarget() {
@@ -122,6 +136,24 @@
 
       el.calcRow.hidden = !hasCalc();
       el.calc.checked = state.calcOn;
+      renderEndlessKinds();
+    }
+
+    // エンドレスのボタン(種類ごとに、出せる問題の数も出す)
+    function renderEndlessKinds() {
+      if (!el.endlessKinds) return;
+      const qs = player.questions();
+      el.endlessKinds.replaceChildren(
+        ...ENDLESS_KINDS.map((kind) => {
+          const n = qs.filter(kind.match).length;
+          const btn = make("button", "endless-kind");
+          btn.type = "button";
+          btn.disabled = n === 0;
+          btn.append(make("span", "endless-kind-name", kind.label), make("span", "endless-kind-count", `${n}問`));
+          btn.addEventListener("click", () => startEndless(kind));
+          return btn;
+        })
+      );
     }
 
     function changeTarget(diff) {
@@ -136,6 +168,8 @@
 
     // ===== 解く =====
     function start() {
+      if (state.endless) return startEndless(state.endless); // 結果画面の「もう一度」は、同じエンドレスで
+      setEndless(null);
       const calcEvery = state.calcOn && hasCalc() ? CALC_EVERY : 0;
       const skipCalc = Boolean(player.calcIsExtra) && !calcEvery;
       state.queue = records.plan(mode, player.questions(), state.target, { calcEvery, skipCalc });
@@ -146,8 +180,52 @@
       playCurrent();
     }
 
+    // ===== エンドレス =====
+    function setEndless(kind) {
+      state.endless = kind;
+      if (el.endlessBar) el.endlessBar.hidden = !kind;
+    }
+
+    function startEndless(kind) {
+      setEndless(kind);
+      state.queue = [];
+      state.pos = 0;
+      state.results = [];
+      refillEndless();
+      if (!state.queue.length) return setEndless(null);
+      showOnly("play");
+      playCurrent();
+    }
+
+    // 次の10問を選ぶ。選び方は普通のときと同じ(復習の時期が来たもの → 新しい問題 → …)
+    // 答えるたびに記録が変わるので、選び直すと、間違えた問題はまた出てくる(正解した問題は後回しになる)
+    function refillEndless() {
+      const all = player.questions();
+      const pool = []; // [all の中の番号]
+      all.forEach((q, i) => {
+        if (state.endless.match(q)) pool.push(i);
+      });
+      const n = Math.min(ENDLESS_CHUNK, pool.length);
+      const picked = records.plan(mode, pool.map((i) => all[i]), n).map((k) => pool[k]);
+      // 直前に出した問題が、続けてもう一度出ないようにする
+      const last = state.queue[state.pos - 1];
+      if (picked.length > 1 && picked[0] === last) picked.push(picked.shift());
+      state.queue = picked;
+      state.pos = 0;
+    }
+
+    function endEndless() {
+      if (el.endlessBar) el.endlessBar.hidden = true;
+      if (state.results.length) return showSummary(); // 種類は覚えておく(「もう一度」で同じ種類を始めるため)
+      setEndless(null); // 1問も答えていなければ、設定画面に戻る
+      showSetup();
+    }
+
     function playCurrent() {
-      el.progress.textContent = `${state.pos + 1} / ${state.queue.length}問目`;
+      el.progress.textContent = state.endless
+        ? `エンドレス（${state.endless.label}） ${state.results.length + 1}問目`
+        : `${state.pos + 1} / ${state.queue.length}問目`;
+      if (el.endlessNow) el.endlessNow.textContent = el.progress.textContent;
       player.play(state.queue[state.pos]);
     }
 
@@ -201,11 +279,16 @@
     }
 
     function isLast() {
+      if (state.endless) return false; // エンドレスに最後はない
       return state.pos >= state.queue.length - 1;
     }
 
     function next() {
       state.pos += 1;
+      if (state.endless) {
+        if (state.pos >= state.queue.length) refillEndless();
+        return playCurrent();
+      }
       if (state.pos >= state.queue.length) showSummary();
       else playCurrent();
     }
@@ -213,6 +296,8 @@
     // ===== 結果画面 =====
     function showSummary() {
       showOnly("summary");
+      if (el.endlessBar) el.endlessBar.hidden = true;
+      el.again.textContent = state.endless ? `もう一度（エンドレス・${state.endless.label}）` : "同じ問題数でもう一度";
       el.progress.textContent = "";
       el.stats.textContent = statsText();
 
@@ -342,9 +427,17 @@
     });
     el.minus.addEventListener("click", () => changeTarget(-step));
     el.plus.addEventListener("click", () => changeTarget(step));
-    el.start.addEventListener("click", start);
+    // 設定画面の「はじめる」は、いつも普通の出題(エンドレスの種類が残っていても使わない)
+    el.start.addEventListener("click", () => {
+      setEndless(null);
+      start();
+    });
     el.again.addEventListener("click", start);
-    el.back.addEventListener("click", showSetup);
+    el.back.addEventListener("click", () => {
+      setEndless(null); // 設定画面に戻ったら、エンドレスは終わり
+      showSetup();
+    });
+    if (el.end) el.end.addEventListener("click", endEndless);
 
     return {
       answered,
@@ -354,6 +447,7 @@
       // ジャンルが変わったら、問題を選び直して設定画面へ
       refresh() {
         player.refresh();
+        setEndless(null);
         showSetup();
       },
       shown() {
