@@ -1417,3 +1417,19 @@ body.buddy-on { padding-bottom: 96px; }
   color: inherit;
 }
 .sync-detail { margin: 0 0 4px; font-size: 0.75rem; color: var(--muted); overflow-wrap: anywhere; }
+
+/* ===== 問題の図(画像) ===== */
+/* 白黒の図なので、ダークモードでも白い紙の上に出す */
+.q-image {
+  margin: 0;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+  justify-self: start;
+  max-width: 100%;
+}
+.q-image img { display: block; max-width: 100%; height: auto; }
+.choice .label-image { flex: 1; min-width: 0; }
+.choice .label-image .q-image { padding: 4px; }

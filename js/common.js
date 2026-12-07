@@ -7,6 +7,8 @@ window.App = window.App || {};
   const NUMBERS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]; // 科目Bは選択肢が10個まである
   // 年度コード → 出典に書く試験名
   const EXAMS = {
+    H30S: "平成30年度 春期 基本情報技術者試験 午前",
+    H30A: "平成30年度 秋期 基本情報技術者試験 午前",
     H31S: "平成31年度 春期 基本情報技術者試験 午前",
     R1A: "令和元年度 秋期 基本情報技術者試験 午前",
     R5: "令和5年度 基本情報技術者試験 科目A 公開問題",
@@ -46,9 +48,25 @@ window.App = window.App || {};
   }
 
   // 表・プログラム・図の説明など、問題文の下につく「おまけ」を作る
+  // 画像を1枚出す。src と alt は属性に入れるだけ(HTMLとして読まないので安全)
+  // width は表示する幅(px)。画面が狭いときは CSS で縮む
+  function imageBox(src, alt, width) {
+    const box = make("figure", "q-image");
+    const img = make("img");
+    img.src = src;
+    img.alt = alt;
+    img.loading = "lazy";
+    img.decoding = "async";
+    if (width) img.width = width;
+    box.append(img);
+    return box;
+  }
+
   function renderExtras(q) {
     const frag = document.createDocumentFragment();
 
+    // 図の画像(IPAの問題冊子から切り出したもの)。src はデータに書いた自分のサイトの画像だけ
+    (q.images || []).forEach((im) => frag.append(imageBox(im.src, im.alt, im.w)));
     if (q.figure) frag.append(make("pre", "figure", q.figure));
     if (q.code) frag.append(make("pre", "code", q.code));
 
@@ -109,7 +127,16 @@ window.App = window.App || {};
       const btn = make("button", "choice");
       btn.type = "button";
       btn.style.setProperty("--i", i);
-      btn.append(make("span", "badge", NUMBERS[i]), make("span", "label", text));
+      const label = make("span", "label");
+      // 選択肢が図のときは画像を出す(文字は読み上げ用に alt に入れる)
+      const pic = q.choiceImages?.[i];
+      if (pic) {
+        label.classList.add("label-image");
+        label.append(imageBox(pic.src, text, pic.w));
+      } else {
+        label.textContent = text;
+      }
+      btn.append(make("span", "badge", NUMBERS[i]), label);
 
       if (answered) {
         btn.disabled = true;

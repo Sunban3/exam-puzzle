@@ -3,9 +3,10 @@
 // ・データの形が正しいか
 // ・正解がIPAの解答例と一致しているか
 const path = require("path");
+const fs = require("fs");
 
 global.window = {};
-for (const year of ["r05", "r06", "r07", "r08", "r01a", "h31s"]) {
+for (const year of ["r05", "r06", "r07", "r08", "r01a", "h31s", "h30s", "h30a"]) {
   require(path.join(__dirname, "..", "data", `fe-${year}.js`));
 }
 require(path.join(__dirname, "..", "data", "fe-b.js"));
@@ -23,6 +24,14 @@ const OFFICIAL = {
   R1A: [
     "エウウアアウエウエイ", "ウエアイアウエウウエ", "イイウエイウイイウエ", "イイイイイイエウアウ",
     "イウイエエイアエイウ", "イウウイイアエアエイ", "イアイウイアエアエウ", "アアウエウウウイウア",
+  ].join(""),
+  H30S: [
+    "アエウアウウウエエイ", "ウエアイアウエアイア", "ウエアエエイイアエウ", "エエアアアエウイアイ",
+    "アエエウイウイイエエ", "エウイアアイエイアイ", "イエウアエイイイウア", "アエウイウアイエエウ",
+  ].join(""),
+  H30A: [
+    "エウアエウウエエエウ", "ウエエイウイウアエウ", "ウエイイアエイウアエ", "エイエイアエイウアウ",
+    "エウウエウエイウイイ", "エエイエアイイエエエ", "エウイイアイアエエア", "イエエエウウイアエア",
   ].join(""),
   H31S: [
     "ウウエウイアエアウイ", "エウエエエイアエアエ", "エイアウウイイイウエ", "アエエアウアウアアア",
@@ -46,6 +55,15 @@ questions.forEach((q) => {
   if (q.answer !== official) errors.push(`${where}: 正解が解答例と違う (データ:${q.answer} 解答例:${official})`);
 
   if ("calc" in q && q.calc !== true) errors.push(`${where}: calcはtrueだけを書く`);
+
+  // 図の画像：ファイルが本当にあるか(パスの打ち間違いで画像が出ないのを防ぐ)
+  const pics = [...(q.images || []), ...(q.choiceImages || [])];
+  if (q.choiceImages && q.choiceImages.length !== 4) errors.push(`${where}: choiceImagesが4つではない`);
+  pics.forEach((p) => {
+    if (!p || typeof p.src !== "string" || !/^img\/[\w/.-]+\.png$/.test(p.src)) errors.push(`${where}: 画像のsrcの形が違う (${p && p.src})`);
+    else if (!fs.existsSync(path.join(__dirname, "..", p.src))) errors.push(`${where}: 画像がない (${p.src})`);
+    if (typeof p.w !== "number") errors.push(`${where}: 画像の幅wがない`);
+  });
 
   if (q.match) {
     const { terms, meanings } = q.match;
