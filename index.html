@@ -48,10 +48,21 @@
           <span>5問に1回、計算問題を入れる</span>
         </label>
         <button type="button" class="primary" id="m-start">はじめる</button>
+
+        <!-- エンドレス：問題数を決めずに、やめたいところで終わる -->
+        <div class="endless" id="m-endless">
+          <p class="endless-title">エンドレス</p>
+          <p class="endless-info">問題数を決めずに、やめたいところで「ここで終わる」を押してね。間違えた問題は、少しあとにもう一度出ます。</p>
+          <div class="endless-kinds" id="m-endless-kinds"></div>
+        </div>
       </section>
 
       <!-- 問題を解く画面 -->
       <div class="play" id="m-play" hidden>
+        <div class="endless-bar" id="m-endless-bar" hidden>
+          <span id="m-endless-now"></span>
+          <button type="button" id="m-end">ここで終わる</button>
+        </div>
         <section class="question">
           <div class="question-head">
             <p class="tag" id="m-tag"><span id="m-tag-text"></span> <span class="calc-badge" id="m-calc-badge" hidden>計算</span></p>

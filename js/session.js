@@ -207,10 +207,18 @@
       });
       const n = Math.min(ENDLESS_CHUNK, pool.length);
       const picked = records.plan(mode, pool.map((i) => all[i]), n).map((k) => pool[k]);
-      // 直前に出した問題が、続けてもう一度出ないようにする
-      const last = state.queue[state.pos - 1];
-      if (picked.length > 1 && picked[0] === last) picked.push(picked.shift());
-      state.queue = picked;
+
+      // 直前に間違えた問題は、10問の後ろに回らないように前の方へ寄せる(すぐ解き直せるように)
+      const wrongLast = (i) => records.get(mode, all[i].id)?.history.at(-1)?.ok === false;
+      const ordered = [...picked.filter(wrongLast), ...picked.filter((i) => !wrongLast(i))];
+
+      // ただし、さっき出した問題がいきなり続けて出ないように、少し後ろ(3問目)へずらす
+      const recent = state.queue.slice(Math.max(0, state.pos - 2), state.pos); // 直前の2問
+      recent.forEach((id) => {
+        const at = ordered.indexOf(id);
+        if (at >= 0 && at < 2 && ordered.length > 2) ordered.splice(2, 0, ...ordered.splice(at, 1));
+      });
+      state.queue = ordered;
       state.pos = 0;
     }
 
