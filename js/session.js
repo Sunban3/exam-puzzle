@@ -4,7 +4,7 @@
 (() => {
   "use strict";
 
-  const { make, storage, records, notes } = window.App;
+  const { make, storage, records, notes, buddy } = window.App;
   const STEP = 5;
   const DEFAULT_COUNT = 15;
   const CALC_EVERY = 5; // 計算問題を何問ごとに入れるか
@@ -251,9 +251,24 @@
     function reviewBox(q, rec) {
       const box = make("div", "review-box");
       const text = make("p", "next-review", records.nextText(rec));
-      box.append(text);
       const result = state.results[state.results.length - 1];
-      const note = notes.editor(q, { open: !result?.ok });
+
+      // おねぇモード：答えにリアクションする(オフなら null)
+      const talk = result && buddy.bubble(buddy.answerKind({ ...result, streak: streakNow() }));
+      if (talk) box.append(talk.el);
+      box.append(text);
+
+      // 振り返りメモを書くと、聞いてくれる(メモは打ち終わって少ししてから反応する)
+      let typing = null;
+      const onChange = (c) => {
+        if (!talk) return;
+        if (c.type === "reason" && c.on) talk.say("memo", { sub: c.key });
+        if (c.type === "text") {
+          clearTimeout(typing);
+          if (c.text.trim()) typing = setTimeout(() => talk.say("memoText"), 1200);
+        }
+      };
+      const note = notes.editor(q, { open: !result?.ok, onChange });
       if (!result || !result.ok) {
         box.append(note);
         return box;
@@ -272,6 +287,7 @@
           result.unsure = unsure;                       // 結果画面の一覧用
           text.textContent = records.nextText(updated); // 次の復習の日をその場で書き換える
           if (unsure) note.open = true;                 // たまたまなら、理由を書きやすいように開く
+          if (talk) talk.say(unsure ? "lucky" : "correct");
           paint();
         });
         return { btn, unsure };
@@ -284,6 +300,13 @@
       row.append(...buttons.map((b) => b.btn));
       box.append(row, note);
       return box;
+    }
+
+    // いま何問連続で正解しているか(この回の中で)
+    function streakNow() {
+      let n = 0;
+      for (let i = state.results.length - 1; i >= 0 && state.results[i].ok; i--) n++;
+      return n;
     }
 
     function isLast() {
@@ -327,6 +350,10 @@
         .sort((a, b) => a.rate - b.rate || b.total - a.total);
 
       const nodes = [];
+
+      // おねぇモード：今日の結果にひと言
+      const talk = buddy.bubble(buddy.summaryKind(rate), { rate });
+      if (talk) nodes.push(talk.el);
 
       // 全体の正解率
       const head = make("div", "summary-head");

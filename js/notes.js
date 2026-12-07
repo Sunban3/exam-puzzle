@@ -64,7 +64,8 @@
 
   // ===== 答えたあとに出す「振り返りメモ」の欄 =====
   // open が true なら最初から開いておく(間違えたとき・たまたま正解のとき)
-  function editor(q, { open = false } = {}) {
+  // onChange があれば、理由を選んだとき・メモを書いたときに知らせる(おねぇモードのリアクション用)
+  function editor(q, { open = false, onChange = () => {} } = {}) {
     const saved = get(q.id);
     const state = { reasons: new Set(saved?.reasons || []), text: saved?.text || "" };
 
@@ -89,6 +90,7 @@
         else state.reasons.add(key);
         btn.setAttribute("aria-pressed", String(state.reasons.has(key)));
         persist();
+        onChange({ type: "reason", key, on: state.reasons.has(key) });
       });
       chips.append(btn);
     });
@@ -103,6 +105,7 @@
     area.addEventListener("input", () => {
       state.text = area.value;
       persist();
+      onChange({ type: "text", text: state.text });
     });
 
     box.append(make("p", "note-ask", "なぜ間違えた？（いくつでも）"), chips, area, status);

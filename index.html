@@ -12,6 +12,7 @@
       <div class="title-row">
         <h1>資格勉強パズル</h1>
         <button type="button" class="link-button" id="changelog-open">更新履歴<span class="new-badge" id="changelog-new" hidden>NEW</span></button>
+        <button type="button" class="buddy-toggle" id="buddy-toggle" aria-pressed="false">おねぇモード：OFF</button>
       </div>
       <nav class="tabs" id="tabs" role="tablist" aria-label="モード">
         <button type="button" role="tab" data-view="match">用語あてはめ <span class="count" id="count-match"></span></button>
@@ -277,6 +278,9 @@
     </section>
   </main>
 
+  <!-- おねぇモードをオンにしたときのあいさつ(画面の右下に少しだけ出す) -->
+  <div class="buddy-toast" id="buddy-toast" hidden></div>
+
   <!-- 更新履歴(画面の上に重ねて出す) -->
   <dialog class="changelog" id="changelog" aria-labelledby="changelog-title">
     <div class="changelog-head">
@@ -301,6 +305,7 @@
   <script src="js/common.js"></script>
   <script src="js/records.js"></script>
   <script src="js/notes.js"></script>
+  <script src="js/buddy.js"></script>
   <script src="js/sketch.js"></script>
   <script src="js/technique.js"></script>
   <script src="js/filter.js"></script>
