@@ -68,8 +68,25 @@
   }
 
   // ===== 絵(SVGで描くオリジナルのキャラ) =====
+  // 色はふだん CSS(style.css)で決める。ただ、CSS が古いまま・読み込めないときでも絵が崩れないように、
+  // 同じ色を SVG の属性にも書いておく(CSS があれば CSS の方が優先される)
+  const PAINT = {
+    hair: { fill: "#c98a4b" },
+    skin: { fill: "#f6d6bf" },
+    top: { fill: "#e86f8e" },
+    cheek: { fill: "#f29bb0", opacity: 0.6 },
+    hoop: { fill: "none", stroke: "#e4b23c", "stroke-width": 1.8 },
+    line: { fill: "none", stroke: "#4a2c22", "stroke-width": 2.4, "stroke-linecap": "round" },
+    thin: { "stroke-width": 1.8 },
+    eye: { fill: "#4a2c22" },
+    mouth: { fill: "#b9415e" },
+  };
+
   function svgEl(tag, attrs) {
     const node = document.createElementNS(SVG, tag);
+    (attrs.class || "").split(" ").forEach((c) => {
+      Object.entries(PAINT[c] || {}).forEach(([k, v]) => node.setAttribute(k, v));
+    });
     Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
     return node;
   }
@@ -94,7 +111,8 @@
   };
 
   function avatar(face) {
-    const svg = svgEl("svg", { viewBox: "0 0 100 100", class: "buddy-face", "aria-hidden": "true" });
+    // width・height も書いておく(CSS がなくても、画面いっぱいの大きさにならないように)
+    const svg = svgEl("svg", { viewBox: "0 0 100 100", width: 58, height: 58, class: "buddy-face", "aria-hidden": "true" });
     // 後ろ髪(ふわっと長いウェーブ)
     svg.append(svgEl("path", { d: "M18 52 C10 24 30 8 50 8 C72 8 90 24 82 52 C88 70 84 88 74 96 L26 96 C16 88 12 70 18 52 Z", class: "hair" }));
     // 顔・首・肩

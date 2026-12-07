@@ -1,6 +1,7 @@
 // data/changelog.js から CHANGELOG.md を作る
 // 使い方: node tools/build-changelog.js
 // 更新履歴はアプリの画面と CHANGELOG.md の両方に出る。書くのは data/changelog.js だけ
+// ついでに、index.html が読み込むファイルの後ろの「?v=版」も書き換える(キャッシュバスティング)
 const fs = require("fs");
 const path = require("path");
 
@@ -45,4 +46,20 @@ list.forEach((e) => {
 });
 
 fs.writeFileSync(path.join(__dirname, "..", "CHANGELOG.md"), lines.join("\n"));
-console.log(`CHANGELOG.md を作りました(${list.length}日分・${list.reduce((n, e) => n + e.changes.length, 0)}件)`);
+const total = list.reduce((n, e) => n + e.changes.length, 0);
+console.log(`CHANGELOG.md を作りました(${list.length}日分・${total}件)`);
+
+// ===== キャッシュバスティング =====
+// ブラウザは、一度読み込んだ CSS・JS をしばらく覚えておく(キャッシュ)。そのままだと、更新しても古いファイルが使われることがある
+// URL の後ろに ?v=版 をつけて、更新のたびに版を変えると、ブラウザは「別のファイル」とみなして新しく取りに行く
+// 版は「いちばん新しい更新の日付.更新の件数」。更新履歴を1行足すたびに、自動で変わる
+const version = `${list[0].date}.${total}`;
+const htmlPath = path.join(__dirname, "..", "index.html");
+const html = fs.readFileSync(htmlPath, "utf8");
+let count = 0;
+const stamped = html.replace(/((?:src|href)="(?:css|js|data)\/[^"?]+\.(?:css|js))(?:\?v=[^"]*)?"/g, (_, url) => {
+  count += 1;
+  return `${url}?v=${version}"`;
+});
+if (stamped !== html) fs.writeFileSync(htmlPath, stamped); // 改行コードなど、ほかの部分はそのまま
+console.log(`index.html の ${count}ファイルを ?v=${version} にしました`);
