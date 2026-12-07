@@ -31,9 +31,11 @@
   let applying = false;  // クラウドの分を書き込んでいる最中(それ自体は「変更」として送り返さない)
   const listeners = new Set();
 
-  function setStatus(s, msg = "") {
+  let detail = ""; // エラーの番号と理由(textContent で出すので、中身がどんな文字でも安全)
+  function setStatus(s, msg = "", why = "") {
     status = s;
     message = msg;
+    detail = why;
     listeners.forEach((fn) => fn());
   }
 
@@ -84,6 +86,13 @@
       if (!res.ok) {
         const err = new Error(`HTTP ${res.status}`);
         err.status = res.status;
+        // Supabase が返す理由(例: permission denied for table progress)。原因を見分けるために画面に小さく出す
+        try {
+          const j = JSON.parse(text);
+          err.detail = String(j.message || j.msg || j.error_description || j.error || "").slice(0, 120);
+        } catch {
+          err.detail = "";
+        }
         throw err;
       }
       return text ? JSON.parse(text) : null;
@@ -180,7 +189,8 @@
     } catch (e) {
       setStatus("error", e.status === 401 || e.status === 403
         ? "クラウドに保存できませんでした。ログアウトして、もう一度ログインしてみてね"
-        : "同期できませんでした（オフラインかも）。つながったら自動でやり直すよ");
+        : "同期できませんでした（オフラインかも）。つながったら自動でやり直すよ",
+        e.status ? `${e.status}${e.detail ? ": " + e.detail : ""}` : "");
     } finally {
       running = false;
       if (again) { again = false; schedule(); }
@@ -233,6 +243,7 @@
       const state = status === "syncing" ? "同期しています…" : status === "error" ? message : agoText();
       const line = make("p", "sync-status", state);
       if (status === "error") line.classList.add("warn");
+      const why = status === "error" && detail ? make("p", "sync-detail", `くわしく：${detail}`) : "";
       const now = make("button", "primary", "今すぐ同期");
       now.type = "button";
       now.disabled = status === "syncing";
@@ -245,6 +256,7 @@
       box.append(
         make("p", "sync-user", `ログイン中：${s.email}`),
         line,
+        why,
         make("p", "an-note", "解いた記録と振り返りメモが、自動でクラウドにも保存されるよ。同じアカウントでログインした端末どうしで合わさる。"),
         row
       );

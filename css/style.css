@@ -1416,3 +1416,4 @@ body.buddy-on { padding-bottom: 96px; }
   background: var(--surface);
   color: inherit;
 }
+.sync-detail { margin: 0 0 4px; font-size: 0.75rem; color: var(--muted); overflow-wrap: anywhere; }
