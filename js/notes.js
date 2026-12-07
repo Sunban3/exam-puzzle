@@ -134,5 +134,10 @@
     container.replaceChildren(...nodes);
   }
 
-  window.App.notes = { REASONS, labelOf, get, set, all, editor, showPast };
+  // クラウド同期でメモが合わさったとき、読み込み直す
+  function reload() {
+    data = load();
+  }
+
+  window.App.notes = { reload, REASONS, labelOf, get, set, all, editor, showPast };
 })();

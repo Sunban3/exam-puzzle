@@ -1402,3 +1402,17 @@ body.buddy-on { padding-bottom: 96px; }
   .buddy-dock.pop .buddy-dock-face { animation: none; }
 }
 .buddy-talk-level .chips + .buddy-talk-title { margin-top: 14px; } /* 「おしゃべり度」と「声」のあいだ */
+
+/* ===== クラウド同期 ===== */
+.sync-user { margin: 0 0 4px; font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+.sync-status { margin: 0 0 4px; font-weight: 700; font-size: 0.9rem; }
+.sync-status.warn { color: var(--c2); }
+.sync-form { display: grid; gap: 8px; margin-top: 10px; max-width: 360px; }
+.sync-form input {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  background: var(--surface);
+  color: inherit;
+}

@@ -235,8 +235,13 @@
     return `次の復習：${days === 1 ? "明日" : `${days}日後`}（${streakOf(rec)}回連続正解）`;
   }
 
+  // クラウド同期で記録が合わさったとき、画面で使っている記録を読み込み直す
+  function reload() {
+    data = load();
+  }
+
   window.App.records = {
-    get, add, setUnsure, summary, plan, queue, newQuota, entries, lastUnsure,
+    reload, get, add, setUnsure, summary, plan, queue, newQuota, entries, lastUnsure,
     questionText, summaryText, queueText, laterText, nextText,
   };
 })();

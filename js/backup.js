@@ -266,5 +266,5 @@
     return box;
   }
 
-  window.App.backup = { card, exportText, parse, mergeRecords, mergeNotes };
+  window.App.backup = { card, exportText, parse, apply, mergeRecords, mergeNotes };
 })();

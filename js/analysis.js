@@ -79,12 +79,13 @@
     const d = collect();
     const hasRecords = d.perQ.size > 0 || d.memo.length > 0;
     const backup = window.App.backup.card({ hasRecords }); // 新しい端末でも読み込めるように、記録がなくても出す
+    const sync = window.App.sync.card();
     if (!hasRecords) {
-      body.replaceChildren(backup, card("まだ記録がありません",
+      body.replaceChildren(sync, backup, card("まだ記録がありません",
         make("p", "an-empty", "問題を解くと、ここに得意・苦手なジャンルや、間違えやすい理由が出てくるよ。")));
       return;
     }
-    body.replaceChildren(backup, overview(d), genres(d), reasons(d), weakQuestions(d), techBook(d), memoList(d));
+    body.replaceChildren(sync, backup, overview(d), genres(d), reasons(d), weakQuestions(d), techBook(d), memoList(d));
   }
 
   function card(title, ...children) {
@@ -280,6 +281,11 @@
     box.append(filters, listBox);
     return box;
   }
+
+  // 別の端末で解いた分が同期で届いたら、このタブを開いていれば描き直す
+  window.addEventListener("exam-puzzle:synced", () => {
+    if (body.offsetParent !== null) render();
+  });
 
   window.App.analysis = { render };
 })();
