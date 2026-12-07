@@ -1317,23 +1317,87 @@ body.is-drawing * {
   25% { transform: rotate(-6deg) translateY(-2px); }
   60% { transform: rotate(4deg); }
 }
-/* オンにしたときのあいさつ(右下) */
-.buddy-toast {
+/* ===== 画面の右下にずっといるステラ姉さん ===== */
+.buddy-dock {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 20;
-  max-width: min(360px, calc(100% - 32px));
-  padding: 10px 12px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 15;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(420px, calc(100% - 28px));
+  pointer-events: none; /* 吹き出しと顔以外のすき間は、下の画面を押せるように */
+}
+.buddy-dock-bubble,
+.buddy-dock-face { pointer-events: auto; }
+.buddy-dock-bubble {
+  padding: 8px 12px;
+  border: 1px solid var(--buddy-border);
+  border-radius: 14px 14px 4px 14px;
+  background: var(--buddy-bubble);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+}
+.buddy-dock-face {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  padding: 3px;
+  border: 2px solid var(--buddy-border);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+.buddy-dock-face .buddy-face { width: 100%; height: 100%; }
+.buddy-dock.pop .buddy-dock-bubble:not([hidden]) { animation: buddy-talk 0.35s ease-out; }
+.buddy-dock.pop .buddy-dock-face { animation: buddy-nod 0.6s ease-in-out; transform-origin: 50% 90%; }
+/* ドックが画面の下の中身(決定ボタンなど)を隠さないように、ページの下に余白をつける */
+body.buddy-on { padding-bottom: 96px; }
+@media (max-width: 600px) {
+  .buddy-dock { right: 10px; bottom: 10px; }
+  .buddy-dock-face { width: 52px; height: 52px; }
+  .buddy-dock-bubble .buddy-text { font-size: 0.85rem; }
+}
+
+/* ===== プロフィール ===== */
+.buddy-profile {
+  width: min(440px, calc(100% - 32px));
+  max-height: min(85vh, 720px);
+  padding: 0 0 16px;
   border: 1px solid var(--buddy-border);
   border-radius: 16px;
   background: var(--surface);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
-  cursor: pointer;
+  color: var(--text);
 }
-.buddy-toast .buddy { margin: 0; }
+.buddy-profile::backdrop { background: rgba(0, 0, 0, 0.4); }
+.buddy-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--buddy-bubble);
+  border-bottom: 1px solid var(--buddy-border);
+}
+.buddy-profile-head h2 { flex: 1; margin: 0; font-size: 1.1rem; color: var(--buddy-name); }
+.buddy-profile-face { width: 72px; height: 72px; }
+.buddy-profile-face .buddy-face { width: 100%; height: 100%; }
+.buddy-profile-list {
+  display: grid;
+  grid-template-columns: 6.5em 1fr;
+  gap: 8px 12px;
+  margin: 14px 16px 0;
+  font-size: 0.9rem;
+}
+.buddy-profile-list dt { color: var(--muted); font-weight: 700; }
+.buddy-profile-list dd { margin: 0; }
+.buddy-talk-level { margin: 16px 16px 0; padding-top: 12px; border-top: 1px dashed var(--border); }
+.buddy-talk-title { margin: 0 0 8px; font-weight: 800; font-size: 0.9rem; }
 /* 動きを減らす設定の人には、動かさない */
 @media (prefers-reduced-motion: reduce) {
   .buddy.pop .buddy-talk,
-  .buddy.pop .buddy-avatar { animation: none; }
+  .buddy.pop .buddy-avatar,
+  .buddy-dock.pop .buddy-dock-bubble,
+  .buddy-dock.pop .buddy-dock-face { animation: none; }
 }

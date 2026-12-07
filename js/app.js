@@ -45,7 +45,9 @@
   // イベント委任: タブの親に1つだけイベントをつける
   tabs.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-view]");
-    if (btn) show(btn.dataset.view);
+    if (!btn) return;
+    show(btn.dataset.view);
+    window.App.buddy.onView(btn.dataset.view); // おねぇモード：タブごとのひと言(開いた瞬間はあいさつを優先するので、押したときだけ)
   });
 
   // ジャンルが変わったら、両方のモードを設定画面に戻す

@@ -1,17 +1,56 @@
-// おねぇモード：話を聞いてくれるお姉さん(ステラ姉さん)が、答えにリアクションしてくれる
-// キャラの絵もセリフもオリジナル。設定でオン・オフできる(端末ごとに覚える)
+// おねぇモード：話を聞いてくれるお姉さん(ステラ姉さん)が、画面の右下にずっといて、しゃべってくれる
+// キャラの絵もセリフも設定もオリジナル。オン・オフとおしゃべり度は、端末ごとに覚える
 (() => {
   "use strict";
 
-  const { make, storage } = window.App;
-  const KEY = "exam-puzzle:buddy"; // "onee" か "off"
+  const { make, storage, records } = window.App;
+  const KEY = "exam-puzzle:buddy";             // "onee" か "off"
+  const TALK_KEY = "exam-puzzle:buddy-talk";   // おしゃべり度 "lots" / "normal" / "quiet"
+  const SEEN_KEY = "exam-puzzle:buddy-seen";   // 最後に会った日(久しぶりかどうか)
   const NAME = "ステラ姉さん";
   const SVG = "http://www.w3.org/2000/svg";
+  const BUBBLE_MS = 9000;                      // 吹き出しを出しておく時間
+  const IDLE_MS = [40000, 120000];             // 答えないでいると、話しかける時間(40秒・2分)
+  const DAY = 24 * 60 * 60 * 1000;
+
+  // ===== プロフィール(おねぇの設定) =====
+  const PROFILE = [
+    ["名前", "ステラ（Stella）"],
+    ["年齢", "27歳"],
+    ["出身", "アメリカ・シアトル（コーヒーの街）"],
+    ["仕事", "東京でインフラエンジニア。クラウドとネットワークの担当"],
+    ["資格", "基本情報は1回落ちて、2回目で合格。そのあと応用情報も取った"],
+    ["好きなもの", "コーヒー（1日3杯）、カラオケ、冗長化された構成"],
+    ["苦手なもの", "単一障害点、金曜日の夕方のデプロイ"],
+    ["口ぐせ", "「Oh my god」「話して！」"],
+    ["ひと言", "間違えた話を聞くのが、いちばん好き。だってそこが伸びるところだもん"],
+  ];
 
   // ===== セリフ =====
   // {rate} は正解率に置き換わる
   const LINES = {
     hello: ["Hi! 今日から一緒にやろうね。なんでも話して♡", "Hey hey! ステラよ。間違えたら全部聞かせてね"],
+    // サイトを開いたとき(時間帯で変わる)
+    greetMorning: ["Good morning! 朝から勉強、えらすぎない？", "おはよ〜！コーヒー飲んだ？私はもう2杯目"],
+    greetDay: ["Hi! お昼の勉強タイムね、一緒にやろ", "Hey! 今日もちょっとずつ、いこ"],
+    greetEvening: ["お疲れさま！仕事のあとに勉強とか、尊敬しかない", "Evening! 今日はどんな一日だった？"],
+    greetLate: ["こんな時間まで!? 無理しないでね。10問だけやって寝よ", "夜ふかしさん発見。…私も起きてるけど♡"],
+    welcomeBack: ["久しぶり〜!! 会いたかった！忘れかけたこと、一緒に取り戻そ", "Oh my god, おかえり！続きやろっか"],
+    // 問題が出たとき
+    question: ["これは落ち着いて読めばいけるやつ", "選択肢、全部読んでから決めよ", "どれどれ…一緒に見よ", "キーワードに注目ね", "うーん、私も考えてる…"],
+    questionCalc: ["計算ね！途中式書いてこ", "メモ欄使っていいのよ、遠慮しないで", "ヒントのテクニック、見てもいいんだからね"],
+    questionB: ["科目B！トレース表、使お", "まず何を聞かれてるか確認ね", "変数を2〜3個タップして追うのがコツよ"],
+    revenge: ["あ、これ前に間違えたやつ！リベンジよ", "見覚えあるでしょ？前回の自分を超えてこ"],
+    // 考えている間
+    idle1: ["ゆっくりでいいよ。私はずっとここにいる", "迷ったら、消せる選択肢から消してこ"],
+    idle2: ["Take your time… わからなくても、選んでから考えるのもアリよ", "Hmm… 本番なら一回飛ばして、あとで戻るのもテクよ"],
+    // タブを変えたとき
+    view: {
+      match: ["用語あてはめね！線でつなぐの、楽しいよね", "あてはめいこ！似た用語、見分けてこ"],
+      choice: ["4択いこ！テンポよくね", "4択ね。迷ったら消去法よ"],
+      kamokuB: ["科目B…ここが山場よ。一緒にがんばろ", "科目Bね。トレース表、私も見てるから"],
+      analysis: ["自己分析ね、どれどれ…伸びしろ、見せて", "Let me see… 苦手なところ、一緒に見よ"],
+    },
     correct: [
       "Oh my god!! 天才じゃん!!",
       "Yes!! それそれ、完璧！",
@@ -46,20 +85,36 @@
     summaryLow: ["{rate}%…でもね、今日やったこと自体がすごいの。間違えた問題、明日また会おうね", "大丈夫、伸びしろしかないってこと！{rate}%から一緒に上げよ"],
   };
 
+
   // セリフの種類ごとの表情
   const FACE = {
-    hello: "happy", correct: "happy", streak3: "happy", streak5: "happy", streak10: "happy",
+    hello: "happy", greetMorning: "happy", greetDay: "happy", greetEvening: "listen", greetLate: "surprised",
+    welcomeBack: "happy", question: "listen", questionCalc: "listen", questionB: "listen", revenge: "happy",
+    idle1: "listen", idle2: "listen", view: "happy",
+    correct: "happy", streak3: "happy", streak5: "happy", streak10: "happy",
     wrong: "surprised", lucky: "listen", timeOver: "listen", memoText: "happy", memo: "listen",
     summaryHigh: "happy", summaryMid: "listen", summaryLow: "listen",
   };
+
+  // おしゃべり度：どの重さのセリフまで言うか
+  //   high … 答え・メモ・結果へのリアクション(静かでも言う)
+  //   mid  … あいさつ・タブを変えたとき・考えている間
+  //   low  … 問題が出たとき(よくしゃべるなら毎回、ふつうなら3回に1回くらい)
+  const TALK_LEVELS = [
+    { key: "lots", label: "よくしゃべる" },
+    { key: "normal", label: "ふつう" },
+    { key: "quiet", label: "静か（答えたときだけ）" },
+  ];
+  const talkLevel = () => (TALK_LEVELS.some((t) => t.key === storage.get(TALK_KEY)) ? storage.get(TALK_KEY) : "normal");
 
   const enabled = () => storage.get(KEY) === "onee";
 
   // 同じセリフが続かないように、前回と違うものを選ぶ
   const lastLine = {};
   function pick(kind, sub) {
-    const list = sub ? LINES[kind][sub] : LINES[kind];
-    if (!list || !list.length) return "";
+    const group = LINES[kind];
+    const list = sub ? group && group[sub] : group;
+    if (!Array.isArray(list) || !list.length) return "";
     const id = sub ? `${kind}.${sub}` : kind;
     let line = list[Math.floor(Math.random() * list.length)];
     if (list.length > 1 && line === lastLine[id]) line = list[(list.indexOf(line) + 1) % list.length];
@@ -132,31 +187,89 @@
     return svg;
   }
 
-  // ===== 吹き出し =====
-  // 返り値 { el, say(kind, ctx) }。おねぇモードがオフなら null
-  function bubble(kind, ctx = {}) {
-    if (!enabled()) return null;
-    const el = make("div", "buddy");
-    el.setAttribute("role", "status"); // 読み上げソフトにも、セリフが変わったことを伝える
-    const face = make("div", "buddy-avatar");
-    const talk = make("div", "buddy-talk");
-    const name = make("p", "buddy-name", NAME);
-    const text = make("p", "buddy-text");
-    talk.append(name, text);
-    el.append(face, talk);
+  // ===== 画面の右下にずっといる「ドック」 =====
+  const dock = make("aside", "buddy-dock");
+  dock.setAttribute("aria-label", NAME);
+  dock.hidden = true;
+  const bubble = make("div", "buddy-dock-bubble");
+  bubble.setAttribute("role", "status"); // 読み上げソフトにも、セリフが変わったことを伝える
+  const nameEl = make("p", "buddy-name", NAME);
+  const textEl = make("p", "buddy-text");
+  bubble.append(nameEl, textEl);
+  const faceBtn = make("button", "buddy-dock-face");
+  faceBtn.type = "button";
+  faceBtn.setAttribute("aria-label", `${NAME}のプロフィール`);
+  dock.append(bubble, faceBtn);
+  document.body.append(dock);
 
-    function say(k, c = {}) {
-      const line = pick(k, c.sub).replace("{rate}", c.rate ?? "");
-      if (!line) return;
-      face.replaceChildren(avatar(FACE[k] || "happy"));
-      text.textContent = line;
-      // 話すたびに、ぴょこっと動く(アニメーションを最初から)
-      el.classList.remove("pop");
-      void el.offsetWidth;
-      el.classList.add("pop");
-    }
-    say(kind, ctx);
-    return { el, say };
+  let hideTimer = null;
+  let lastSpokeAt = 0;
+  let idleTimers = [];
+
+  function setFace(face) {
+    faceBtn.replaceChildren(avatar(face));
+  }
+
+  // しゃべる。level でおしゃべり度に合わせて、言うかどうかを決める
+  function say(kind, ctx = {}, level = "high") {
+    if (!enabled()) return false;
+    const talk = talkLevel();
+    if (level !== "high" && talk === "quiet") return false;
+    if (level === "low" && talk === "normal" && Math.random() > 0.35) return false;
+    // 軽いセリフは、ほかのセリフを言ったばかりなら言わない(かぶらないように)
+    if (level !== "high" && Date.now() - lastSpokeAt < 4000) return false;
+
+    const line = pick(kind, ctx.sub).replace("{rate}", ctx.rate ?? "");
+    if (!line) return false;
+    lastSpokeAt = Date.now();
+    setFace(FACE[kind] || "happy");
+    textEl.textContent = line;
+    bubble.hidden = false;
+    // 話すたびに、ぴょこっと動く(アニメーションを最初から)
+    dock.classList.remove("pop");
+    void dock.offsetWidth;
+    dock.classList.add("pop");
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => (bubble.hidden = true), BUBBLE_MS); // しばらくしたら吹き出しを閉じる(顔は残る)
+    return true;
+  }
+  bubble.addEventListener("click", () => (bubble.hidden = true));
+
+  // ===== いろいろな場面 =====
+  function stopIdle() {
+    idleTimers.forEach(clearTimeout);
+    idleTimers = [];
+  }
+
+  // 問題が出たとき。mode は "match" / "choice" / "kamokuB"
+  function onQuestion(q, mode) {
+    stopIdle();
+    if (!enabled() || !q) return;
+    const last = records.get(mode, q.id)?.history.at(-1);
+    const kind = last && !last.ok ? "revenge" : mode === "kamokuB" ? "questionB" : q.calc ? "questionCalc" : "question";
+    // 問題が表示されてから、少しだけ間をおいて話す
+    setTimeout(() => say(kind, {}, kind === "revenge" ? "mid" : "low"), 700);
+    idleTimers = IDLE_MS.map((ms, i) => setTimeout(() => say(i === 0 ? "idle1" : "idle2", {}, "mid"), ms));
+  }
+
+  function onAnswered() {
+    stopIdle();
+  }
+
+  function onView(view) {
+    stopIdle();
+    say("view", { sub: view }, "mid");
+  }
+
+  // サイトを開いたときのあいさつ(何日かぶりなら「久しぶり」)
+  function greet() {
+    const today = new Date().toISOString().slice(0, 10);
+    const seen = storage.get(SEEN_KEY) || "";
+    storage.set(SEEN_KEY, today);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(seen) && Date.parse(today) - Date.parse(seen) >= 3 * DAY) return say("welcomeBack", {}, "mid");
+    const h = new Date().getHours();
+    const kind = h < 5 || h >= 23 ? "greetLate" : h < 11 ? "greetMorning" : h < 17 ? "greetDay" : "greetEvening";
+    return say(kind, {}, "mid");
   }
 
   // 結果の種類から、セリフの種類を決める
@@ -173,29 +286,71 @@
     return rate >= 80 ? "summaryHigh" : rate >= 50 ? "summaryMid" : "summaryLow";
   }
 
-  // ===== オン・オフのボタン(タイトルの横) =====
+  // ===== プロフィール(顔を押すと開く) =====
+  const profile = make("dialog", "buddy-profile");
+  profile.setAttribute("aria-label", `${NAME}のプロフィール`);
+  document.body.append(profile);
+
+  function openProfile() {
+    const head = make("div", "buddy-profile-head");
+    const big = make("div", "buddy-profile-face");
+    big.append(avatar("happy"));
+    const close = make("button", "changelog-close", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "閉じる");
+    close.addEventListener("click", () => profile.close());
+    head.append(big, make("h2", null, NAME), close);
+
+    const table = make("dl", "buddy-profile-list");
+    PROFILE.forEach(([k, v]) => table.append(make("dt", null, k), make("dd", null, v)));
+
+    // おしゃべり度
+    const talk = make("div", "buddy-talk-level");
+    talk.append(make("p", "buddy-talk-title", "おしゃべり度"));
+    const chips = make("div", "chips");
+    function drawChips() {
+      chips.replaceChildren(
+        ...TALK_LEVELS.map((t) => {
+          const c = make("button", "chip", t.label);
+          c.type = "button";
+          c.setAttribute("aria-pressed", String(talkLevel() === t.key));
+          c.addEventListener("click", () => {
+            storage.set(TALK_KEY, t.key);
+            drawChips();
+          });
+          return c;
+        })
+      );
+    }
+    drawChips();
+    talk.append(chips);
+
+    profile.replaceChildren(head, table, talk);
+    profile.showModal ? profile.showModal() : profile.setAttribute("open", "");
+  }
+  faceBtn.addEventListener("click", openProfile);
+  profile.addEventListener("click", (e) => {
+    if (e.target === profile) profile.close();
+  });
+
+  // ===== オン・オフ =====
   const toggle = document.getElementById("buddy-toggle");
-  const toast = document.getElementById("buddy-toast");
-  function paintToggle() {
-    toggle.textContent = `おねぇモード：${enabled() ? "ON" : "OFF"}`;
-    toggle.setAttribute("aria-pressed", String(enabled()));
+  function apply() {
+    const on = enabled();
+    toggle.textContent = `おねぇモード：${on ? "ON" : "OFF"}`;
+    toggle.setAttribute("aria-pressed", String(on));
+    dock.hidden = !on;
+    document.body.classList.toggle("buddy-on", on); // 下に余白をつけて、ドックが中身を隠さないように
+    if (on) setFace("happy");
+    else stopIdle();
   }
   toggle.addEventListener("click", () => {
     storage.set(KEY, enabled() ? "off" : "onee");
-    paintToggle();
-    // オンにしたら、あいさつを少しだけ出す
-    if (enabled()) {
-      const b = bubble("hello");
-      toast.replaceChildren(b.el);
-      toast.hidden = false;
-      clearTimeout(toast.timer);
-      toast.timer = setTimeout(() => (toast.hidden = true), 3500);
-    } else {
-      toast.hidden = true;
-    }
+    apply();
+    if (enabled()) say("hello");
   });
-  toast.addEventListener("click", () => (toast.hidden = true));
-  paintToggle();
+  apply();
+  if (enabled()) setTimeout(greet, 600);
 
-  window.App.buddy = { enabled, bubble, answerKind, summaryKind };
+  window.App.buddy = { enabled, say, onQuestion, onAnswered, onView, stopIdle, answerKind, summaryKind };
 })();

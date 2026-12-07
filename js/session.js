@@ -103,6 +103,7 @@
       el.setup.hidden = name !== "setup";
       el.play.hidden = name !== "play";
       el.summary.hidden = name !== "summary";
+      if (name !== "play") buddy.stopIdle(); // 問題を解いていない間は、「考えてる？」と話しかけない
     }
 
     // ===== 設定画面 =====
@@ -235,6 +236,7 @@
         : `${state.pos + 1} / ${state.queue.length}問目`;
       if (el.endlessNow) el.endlessNow.textContent = el.progress.textContent;
       player.play(state.queue[state.pos]);
+      buddy.onQuestion(player.questions()[state.queue[state.pos]], mode); // おねぇモード：問題が出たよ
     }
 
     // 各モードが「答えた」ときに呼ぶ。記録を返すので、モード側で次の復習を表示できる
@@ -253,19 +255,18 @@
       const text = make("p", "next-review", records.nextText(rec));
       const result = state.results[state.results.length - 1];
 
-      // おねぇモード：答えにリアクションする(オフなら null)
-      const talk = result && buddy.bubble(buddy.answerKind({ ...result, streak: streakNow() }));
-      if (talk) box.append(talk.el);
+      // おねぇモード：答えにリアクションする(右下のステラ姉さんがしゃべる。オフなら何もしない)
+      buddy.onAnswered();
+      if (result) buddy.say(buddy.answerKind({ ...result, streak: streakNow() }));
       box.append(text);
 
       // 振り返りメモを書くと、聞いてくれる(メモは打ち終わって少ししてから反応する)
       let typing = null;
       const onChange = (c) => {
-        if (!talk) return;
-        if (c.type === "reason" && c.on) talk.say("memo", { sub: c.key });
+        if (c.type === "reason" && c.on) buddy.say("memo", { sub: c.key });
         if (c.type === "text") {
           clearTimeout(typing);
-          if (c.text.trim()) typing = setTimeout(() => talk.say("memoText"), 1200);
+          if (c.text.trim()) typing = setTimeout(() => buddy.say("memoText"), 1200);
         }
       };
       const note = notes.editor(q, { open: !result?.ok, onChange });
@@ -287,7 +288,7 @@
           result.unsure = unsure;                       // 結果画面の一覧用
           text.textContent = records.nextText(updated); // 次の復習の日をその場で書き換える
           if (unsure) note.open = true;                 // たまたまなら、理由を書きやすいように開く
-          if (talk) talk.say(unsure ? "lucky" : "correct");
+          buddy.say(unsure ? "lucky" : "correct");
           paint();
         });
         return { btn, unsure };
@@ -352,8 +353,7 @@
       const nodes = [];
 
       // おねぇモード：今日の結果にひと言
-      const talk = buddy.bubble(buddy.summaryKind(rate), { rate });
-      if (talk) nodes.push(talk.el);
+      buddy.say(buddy.summaryKind(rate), { rate });
 
       // 全体の正解率
       const head = make("div", "summary-head");
