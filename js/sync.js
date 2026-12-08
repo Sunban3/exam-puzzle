@@ -17,7 +17,7 @@
   // バックアップのファイルには絶対に入らない
   const SESSION = "exam-puzzle:sync-session";
   const SYNC_AT = "exam-puzzle:sync-at";
-  const CHANGED = /^exam-puzzle:(records|notes|changelog-seen)$/; // これが書き換わったら、クラウドにも送る
+  const CHANGED = /^exam-puzzle:(records|notes|changelog-seen|stages)$/; // これが書き換わったら、クラウドにも送る
   const PUSH_DELAY = 5000;        // 解き終わってから5秒まとめて送る(1問ごとに送らない)
   const FOCUS_GAP = 30 * 1000;    // 画面に戻ってきたとき、前の同期から30秒以上たっていれば合わせ直す
   const TIMEOUT = 15000;          // 15秒返事がなければあきらめる
@@ -147,7 +147,7 @@
 
   // ===== 同期：クラウドの分を取ってきて合わせる → 合わせた結果を送る =====
   // 送る前に必ず取ってくるのは、別の端末が先に送った分を上書きして消さないため
-  const snapshot = () => (storage.get("exam-puzzle:records") || "") + "\n" + (storage.get("exam-puzzle:notes") || "");
+  const snapshot = () => ["records", "notes", "stages"].map((k) => storage.get(`exam-puzzle:${k}`) || "").join("\n");
 
   async function sync() {
     if (running) { again = true; return; }
@@ -172,6 +172,7 @@
           if (snapshot() !== before) {
             records.reload(); // 画面で使っている記録も、合わせた結果に取り替える
             notes.reload();
+            window.App.stages?.reload(); // バトルのステージの★も
             window.dispatchEvent(new Event("exam-puzzle:synced"));
           }
         }

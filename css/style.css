@@ -1529,3 +1529,49 @@ body.buddy-on { padding-bottom: 96px; }
 @media (prefers-reduced-motion: reduce) {
   .monster, .monster.hit, .monster.crit, .monster.attack, #battle-root.flash, #battle-root.shake { animation: none; }
 }
+
+/* ===== バトルのステージ ===== */
+.world-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 4px; }
+.world-major { grid-column: 1 / -1; margin: 10px 0 0; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.world-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.world-card:hover { border-color: var(--accent); }
+.world-card.complete { border-color: var(--c2); }
+.world-name { font-weight: 700; }
+.world-stars { font-size: 0.85rem; color: var(--c2); font-weight: 700; }
+.world-bar { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.world-fill { display: block; height: 100%; background: var(--c2); }
+.chapter-head { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 0; font-weight: 700; }
+.chapter-stars { font-size: 0.85rem; color: var(--c2); }
+.stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.stage-btn {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  padding: 10px 6px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.stage-btn:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-2px); }
+.stage-btn:disabled { cursor: default; opacity: 0.55; }
+.stage-btn.cleared { border-color: var(--ok); background: var(--ok-soft); }
+.stage-btn.boss { border-color: var(--ng); }
+.stage-btn.boss.cleared { background: var(--ng-soft); }
+.stage-label { font-weight: 800; font-size: 1.05rem; }
+.stage-stars { color: var(--c2); letter-spacing: 0.1em; }
+.stage-info { font-size: 0.72rem; color: var(--muted); text-align: center; }
+.battle-stars { margin: 0; font-size: 2.2rem; color: var(--c2); letter-spacing: 0.15em; animation: pop 0.5s ease-out; }

@@ -14,7 +14,7 @@
   const DAY = 24 * 60 * 60 * 1000;
 
   // バックアップに入れてよいキー(知らないキーは書き出さない・読み込まない)
-  const ALLOWED = /^exam-puzzle:(records|notes|genres|timer|view|memo-mode|changelog-seen|count:[A-Za-z]+|calc:[A-Za-z]+|buddy|buddy-talk|buddy-voice|battle)$/;
+  const ALLOWED = /^exam-puzzle:(records|notes|genres|timer|view|memo-mode|changelog-seen|count:[A-Za-z]+|calc:[A-Za-z]+|buddy|buddy-talk|buddy-voice|battle|stages)$/;
   // 端末ごとの設定。今の端末に値があれば今の値を残す(なければ読み込んだ値を使う)
   const SETTINGS = /^exam-puzzle:(genres|timer|view|memo-mode|buddy|buddy-talk|buddy-voice|battle|count:[A-Za-z]+|calc:[A-Za-z]+)$/;
 
@@ -152,6 +152,13 @@
     Object.entries(data).forEach(([k, v]) => {
       if (SETTINGS.test(k) && storage.get(k) === null) storage.set(k, v);
     });
+    // バトルのステージの★は、ステージごとに多い方を残す(PCとiPadで別々に進めても、両方の★が残る)
+    const stageKey = "exam-puzzle:stages";
+    const mine = readJSON(storage.get(stageKey));
+    Object.entries(readJSON(data[stageKey])).forEach(([id, n]) => {
+      if (Number.isInteger(n) && n >= 1 && n <= 3 && n > (mine[id] || 0)) mine[id] = n;
+    });
+    if (Object.keys(mine).length) storage.set(stageKey, JSON.stringify(mine));
     // 更新履歴の「見た日」は、新しい方を残す
     const seenKey = "exam-puzzle:changelog-seen";
     const a = storage.get(seenKey) || "";

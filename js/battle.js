@@ -25,6 +25,7 @@
   const CRITICAL = 1.5;                          // 制限時間の前半で答えたら
   const UNSURE = 0.5;                            // 「自信なし」で答えたら、与えるダメージも受けるダメージも半分
   const MIX = [["choice", 0.5], ["match", 0.35], ["kamokuB", 0.15]]; // ミックスのときの出やすさ
+  const STAGE_HP = { normal: 1.4, kamokuB: 1 }; // ステージの敵のHP ＝ 問題数 × 基本ダメージ × これ(コンボで早く倒れすぎないように)
   const WEAK_RATE = 0.6;                         // 正解率がこれ未満か、最後に間違えた問題が「苦手」
 
   const SOURCES = [
@@ -63,6 +64,7 @@
       source: SOURCES.some((s) => s.key === v.source) ? v.source : "mix",
       level: LEVELS[v.level] ? v.level : "normal",
       oniOpen: v.oniOpen === true,
+      mode: v.mode === "free" ? "free" : "stage", // ステージ ／ フリーバトル
       best,
     };
   }
@@ -100,6 +102,7 @@
 
   // 次の1問。同じバトルの中では同じ問題を出さない(出し尽くしたら、また最初から)
   function nextQuestion() {
+    if (state.stage) return nextStageQuestion();
     const p = state.pools;
     const kind = pickKind(state.source, p);
     const list = p[kind];
@@ -114,6 +117,16 @@
     const q = from[Math.floor(Math.random() * from.length)];
     state.used.add(`${kind}:${q.id}`);
     return kind === "match" ? matchQuestion(q) : { kind, q, show: q };
+  }
+
+  // ステージ：決まった問題を順番に出す。間違えた問題は列の最後に戻るので、正解し直さないと倒せない
+  const MATCH_SHARE = 0.3; // 用語あてはめのデータがある知識問題は、この割合で「用語あてはめ」の形で出す
+  function nextStageQuestion() {
+    const st = state.stage;
+    if (!st.queue.length) st.queue = shuffle(st.all); // 自信なしで半分ずつ削った等で足りなくなったら、もう一周
+    const { kind, q } = st.queue.shift();
+    if (kind === "choice" && q.match && !q.calc && Math.random() < MATCH_SHARE) return matchQuestion(q);
+    return { kind, q, show: q };
   }
 
   // 用語あてはめは、バトルでは「この説明に当てはまる用語はどれ？」の1問にする(テンポよく答えられるように)
@@ -159,6 +172,8 @@
     correct: 0,
     missed: [],     // 間違えた問題(終わったあとに見せる)
     cur: null,      // 今の問題 { kind, q, show }
+    stage: null,    // ステージで戦っているとき { world, ch, stage, queue, all }
+    damaged: false, // 一度でも反撃を受けたか(★2の条件)
     picked: null,
     unsure: false,
     startedAt: 0,   // バトル開始の時刻
@@ -192,12 +207,45 @@
     return b ? `自己ベスト：${formatTime(b.ms)}・最大${b.combo}コンボ` : "まだ勝ったことがない";
   }
 
+  // 上の「ステージ／フリーバトル」の切り替え
+  function modeChips() {
+    return chips([{ key: "stage", label: "ステージ" }, { key: "free", label: "フリーバトル" }], saved.mode, (k) => {
+      saved.mode = k;
+      save();
+      renderSetup();
+    });
+  }
+
+  // 難易度の切り替え(ステージとフリーで共通)
+  function levelChips(after) {
+    const levelList = Object.entries(LEVELS).map(([key, l]) => ({ key, label: key === "oni" && !saved.oniOpen ? "鬼 🔒" : l.name }));
+    return chips(levelList, state.level, (k) => {
+      state.level = k;
+      saved.level = k;
+      save();
+      after();
+    }, (k) => k === "oni" && !saved.oniOpen);
+  }
+
+  function levelText(l) {
+    return `自分のHP ${l.lives}・1問 ${l.time ? `${l.time}秒（計算${l.time * TIME_FACTOR.calc}秒・科目B${(l.time * TIME_FACTOR.kamokuB) / 60}分）` : "時間制限なし"}`;
+  }
+
+  // ステージはジャンルごとに分かれているので、上の「ジャンル」の絞り込みは隠す(フリーバトルでは使う)
+  function syncFilter() {
+    const f = document.getElementById("filter");
+    if (f && !document.getElementById("view-battle").hidden) f.hidden = saved.mode === "stage";
+  }
+
   function renderSetup() {
+    syncFilter();
     stopTimer();
     state.phase = "setup";
+    state.stage = null;
+    if (saved.mode === "stage") return state.openWorld ? renderWorld(state.openWorld) : renderWorlds();
     const p = pools();
     const box = make("section", "battle-setup");
-    box.append(make("h2", "battle-title", "バトル"), make("p", "battle-lead", "正解すると攻撃、間違える・時間切れだと反撃される。連続正解でダメージが上がるよ。"));
+    box.append(make("h2", "battle-title", "バトル"), modeChips(), make("p", "battle-lead", "フリーバトル：好きな問題で、強さを選んで戦う。正解すると攻撃、間違える・時間切れだと反撃される。連続正解でダメージが上がるよ。"));
 
     box.append(make("p", "battle-label", "問題"));
     box.append(chips(SOURCES, state.source, (k) => {
@@ -208,13 +256,7 @@
     }, (k) => k !== "mix" && !p[k].length));
 
     box.append(make("p", "battle-label", "難易度"));
-    const levelList = Object.entries(LEVELS).map(([key, l]) => ({ key, label: key === "oni" && !saved.oniOpen ? "鬼 🔒" : l.name }));
-    box.append(chips(levelList, state.level, (k) => {
-      state.level = k;
-      saved.level = k;
-      save();
-      renderSetup();
-    }, (k) => k === "oni" && !saved.oniOpen));
+    box.append(levelChips(renderSetup));
 
     const l = LEVELS[state.level];
     const detail = make("ul", "battle-detail");
@@ -235,6 +277,72 @@
     root.replaceChildren(box);
   }
 
+  // ----- ステージ：ワールド(ジャンル)の一覧 -----
+  const stages = window.App.stages;
+  const starText = (n) => "★".repeat(n) + "☆".repeat(3 - n);
+
+  function renderWorlds() {
+    state.openWorld = null;
+    const box = make("section", "battle-setup");
+    box.append(make("h2", "battle-title", "バトル"), modeChips(),
+      make("p", "battle-lead", "ジャンルごとのステージを順番に攻略しよう。間違えた問題は最後にもう一度出るので、正解し直すまで敵は倒れない。"),
+      make("p", "battle-note", "★1 クリア　★2 ノーダメージ　★3 「むずかしい」以上でクリア。章のボスに挑むには★が必要。"));
+    const list = make("div", "world-list");
+    let major = "";
+    stages.worlds.forEach((w) => {
+      if (w.major !== major) {
+        major = w.major;
+        list.append(make("p", "world-major", major));
+      }
+      const { have, max } = stages.worldStars(w);
+      const btn = make("button", "world-card");
+      btn.type = "button";
+      const bar = make("span", "world-bar");
+      const fill = make("span", "world-fill");
+      fill.style.width = `${(have / max) * 100}%`;
+      bar.append(fill);
+      btn.append(make("span", "world-name", w.name), make("span", "world-stars", `★ ${have} / ${max}`), bar);
+      if (have === max) btn.classList.add("complete");
+      btn.addEventListener("click", () => renderWorld(w.key));
+      list.append(btn);
+    });
+    box.append(list);
+    root.replaceChildren(box);
+  }
+
+  // ----- ステージ：ワールドのマップ(1-1, 1-2 …) -----
+  function renderWorld(key) {
+    const w = stages.worlds.find((x) => x.key === key);
+    if (!w) return renderWorlds();
+    state.openWorld = key;
+    const box = make("section", "battle-setup");
+    const back = make("button", "link-button", "← ジャンルの一覧");
+    back.type = "button";
+    back.addEventListener("click", renderWorlds);
+    const { have, max } = stages.worldStars(w);
+    box.append(back, make("h2", "battle-title", `${w.name}　★ ${have} / ${max}`));
+    box.append(make("p", "battle-label", "難易度"), levelChips(() => renderWorld(key)), make("p", "battle-note", levelText(LEVELS[state.level])));
+
+    w.chapters.forEach((ch) => {
+      const head = make("p", "chapter-head", `${ch.no}章`);
+      head.append(make("span", "chapter-stars", `★ ${stages.chapterStars(ch)}（ボスまで ${stages.bossNeed(ch)}）`));
+      const grid = make("div", "stage-grid");
+      [...ch.stages, ch.boss].forEach((st) => {
+        const s = stages.status(w, ch, st);
+        const n = stages.starsOf(st.id);
+        const btn = make("button", `stage-btn${st.boss ? " boss" : ""}${n ? " cleared" : ""}`);
+        btn.type = "button";
+        btn.disabled = !s.open;
+        btn.append(make("span", "stage-label", st.label), make("span", "stage-stars", s.open ? starText(n) : "🔒"));
+        btn.append(make("span", "stage-info", s.open ? `${st.boss ? Math.min(stages.BOSS_SIZE, st.items.length) : st.items.length}問` : s.why));
+        btn.addEventListener("click", () => startStage(w, ch, st));
+        grid.append(btn);
+      });
+      box.append(head, grid);
+    });
+    root.replaceChildren(box);
+  }
+
   // ----- バトル画面 -----
   function buildFight() {
     const wrap = make("section", "battle-fight");
@@ -242,8 +350,9 @@
     // 敵
     const enemyBox = make("div", "battle-enemy");
     el.monster = make("div", "monster");
-    el.monster.append(monsterSvg(state.enemy.color, state.level === "oni"));
-    el.enemyName = make("p", "enemy-name", `${state.enemy.name}（${LEVELS[state.level].name}）`);
+    el.monster.append(monsterSvg(state.enemy.color, state.level === "oni" || Boolean(state.stage?.stage.boss)));
+    const title = state.stage ? `${state.stage.world.name} ${state.stage.stage.label}${state.stage.stage.boss ? "　" : ""}` : "";
+    el.enemyName = make("p", "enemy-name", `${title}${state.enemy.name}（${LEVELS[state.level].name}）`);
     el.enemyBar = make("div", "hp-bar enemy");
     el.enemyFill = make("span", "hp-fill");
     el.enemyBar.append(el.enemyFill);
@@ -331,12 +440,31 @@
   }
 
   // ===== バトルの流れ =====
+  // ステージで戦う。敵のHPは「全部の問題に、コンボをつなぎながら正解すると倒せる」くらいの量
+  // (コンボがないと足りないので、間違えた問題や、もう一周ぶんの問題も解くことになる)
+  function startStage(world, ch, stage) {
+    const picked = stage.boss ? shuffle(stage.items).slice(0, stages.BOSS_SIZE) : shuffle(stage.items);
+    const hp = Math.round(picked.reduce((sum, it) => sum + (it.kind === "kamokuB" ? DAMAGE.kamokuB * STAGE_HP.kamokuB : DAMAGE.normal * STAGE_HP.normal), 0));
+    const l = LEVELS[state.level];
+    const base = ENEMIES[world.major === "科目B" ? "科目B" : world.major] || ENEMIES.mix;
+    Object.assign(state, {
+      phase: "fight", pools: null, used: new Set(), enemyHp: hp, enemyMax: hp, hp: l.lives * 2, damaged: false,
+      combo: 0, maxCombo: 0, answered: 0, correct: 0, missed: [], startedAt: Date.now(),
+      stage: { world, ch, stage, queue: picked.slice(), all: picked },
+      enemy: stage.boss ? base : { name: "の見張り", color: base.color },
+    });
+    buildFight();
+    window.App.buddy.say("battleStart");
+    ask();
+  }
+
   function startBattle() {
+    state.stage = null;
     const p = pools();
     if (state.source !== "mix" && !p[state.source].length) return;
     const l = LEVELS[state.level];
     Object.assign(state, {
-      phase: "fight", pools: p, used: new Set(), enemyHp: l.enemyHp, hp: l.lives * 2,
+      phase: "fight", pools: p, used: new Set(), enemyHp: l.enemyHp, enemyMax: l.enemyHp, hp: l.lives * 2, damaged: false,
       combo: 0, maxCombo: 0, answered: 0, correct: 0, missed: [], startedAt: Date.now(),
     });
     state.enemy = enemyFor();
@@ -457,9 +585,11 @@
       const loss = state.unsure ? 1 : 2;
       state.hp = Math.max(0, state.hp - loss);
       hitMe();
+      state.damaged = true;
       state.missed.push(state.cur);
+      if (state.stage) state.stage.queue.push({ kind: kind === "match" ? "choice" : kind, q }); // 正解し直すまで倒せない
       msgs.push(make("p", "score", i === null ? `時間切れ… 正解は ${NUMBERS[show.answer]}` : `不正解… 正解は ${NUMBERS[show.answer]}`));
-      msgs.push(make("p", "battle-why", `${state.unsure ? "自信なしなので、ダメージ半分。" : ""}反撃を受けた！`));
+      msgs.push(make("p", "battle-why", `${state.unsure ? "自信なしなので、ダメージ半分。" : ""}反撃を受けた！${state.stage ? "この問題は、あとでもう一度出るよ。" : ""}`));
       if (kind === "match") msgs.push(make("p", "fix", `${NUMBERS[show.answer]} ${show.choices[show.answer]}`));
       const tech = window.App.technique.explain(q);
       if (tech) msgs.push(tech);
@@ -485,8 +615,8 @@
   // ----- 見た目を状態に合わせる -----
   function paint() {
     const l = LEVELS[state.level];
-    el.enemyFill.style.width = `${(state.enemyHp / l.enemyHp) * 100}%`;
-    el.enemyHpText.textContent = `HP ${state.enemyHp} / ${l.enemyHp}`;
+    el.enemyFill.style.width = `${(state.enemyHp / state.enemyMax) * 100}%`;
+    el.enemyHpText.textContent = `HP ${state.enemyHp} / ${state.enemyMax}`;
     // ハート：満タン ♥、半分 ♡(自信なしで外したとき)、なくなった分 ・
     const full = Math.floor(state.hp / 2);
     const half = state.hp % 2;
@@ -538,7 +668,22 @@
     [`かかった時間：${formatTime(ms)}`, `最大コンボ：${state.maxCombo}`, `正解：${state.correct} / ${state.answered}（${rate}%）`].forEach((t) => stats.append(make("li", null, t)));
     box.append(stats);
 
-    if (win) {
+    if (win && state.stage) {
+      const st = state.stage;
+      const n = 1 + (state.damaged ? 0 : 1) + (state.level === "hard" || state.level === "oni" ? 1 : 0);
+      const gained = stages.record(st.stage.id, n);
+      const starBox = make("p", "battle-stars", starText(n));
+      box.append(starBox);
+      const why = [`★ クリア`, state.damaged ? "☆ ノーダメージならもう1つ" : "★ ノーダメージ", n === 3 || state.level === "hard" || state.level === "oni" ? "★ むずかしい以上" : "☆ 「むずかしい」以上ならもう1つ"];
+      box.append(make("p", "battle-note", why.join("　")));
+      if (gained) box.append(make("p", "battle-record", `★ が ${gained} 個ふえた！`));
+      if (state.level === "hard" && !saved.oniOpen) {
+        saved.oniOpen = true;
+        save();
+        box.append(make("p", "battle-record", "「鬼」に挑戦できるようになった…！"));
+      }
+      window.App.buddy.say("battleWin");
+    } else if (win) {
       const k = `${state.level}:${state.source}`;
       const old = saved.best[k];
       const newTime = !old || ms < old.ms;
@@ -556,7 +701,7 @@
       save();
       window.App.buddy.say("battleWin");
     } else if (!ran) {
-      box.append(make("p", "battle-note", `敵の残りHP：${state.enemyHp}。あと${Math.ceil(state.enemyHp / DAMAGE.normal)}問くらい！`));
+      box.append(make("p", "battle-note", `敵の残りHP：${state.enemyHp}。${state.stage ? "" : `あと${Math.ceil(state.enemyHp / DAMAGE.normal)}問くらい！`}`));
       window.App.buddy.say("battleLose");
     }
 
@@ -573,13 +718,25 @@
     }
 
     const row = make("div", "battle-buttons");
-    const again = make("button", "primary", win ? "もう一回" : "再戦する");
-    again.type = "button";
-    again.addEventListener("click", startBattle);
-    const back = make("button", null, "設定に戻る");
-    back.type = "button";
-    back.addEventListener("click", renderSetup);
-    row.append(again, back);
+    const button = (label, cls, fn) => {
+      const b = make("button", cls, label);
+      b.type = "button";
+      b.addEventListener("click", fn);
+      row.append(b);
+      return b;
+    };
+    if (state.stage) {
+      const { world, ch, stage } = state.stage;
+      const nx = win ? stages.nextOf(world, stage.id) : null;
+      const open = nx && stages.status(world, nx.ch, nx.s).open;
+      if (open) button(`次へ（${nx.s.label}）`, "primary", () => startStage(world, nx.ch, nx.s));
+      button(win ? "もう一回（★をねらう）" : "再戦する", open ? null : "primary", () => startStage(world, ch, stage));
+      button("ステージ一覧", null, () => renderWorld(world.key));
+      if (win && nx && !open) box.append(make("p", "battle-note", `次の ${nx.s.label}：${stages.status(world, nx.ch, nx.s).why}`));
+    } else {
+      button(win ? "もう一回" : "再戦する", "primary", startBattle);
+      button("設定に戻る", null, renderSetup);
+    }
     box.append(row);
     root.replaceChildren(box);
     window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - 8, behavior: "smooth" });
@@ -588,6 +745,7 @@
   // ===== タブの切り替え =====
   // 別のタブに行ったら時間を止め、戻ってきたら続きから
   function shown() {
+    syncFilter();
     if (state.phase === "setup") renderSetup();
     if (state.phase === "fight" && state.pausedLeft !== null && state.picked === null) startTimer(state.pausedLeft);
     state.pausedLeft = null;
@@ -600,10 +758,10 @@
   }
   // ジャンルを変えたら、設定画面に戻す(出る問題が変わるため)
   filter.onChange(() => {
-    if (state.phase !== "fight") renderSetup();
+    if (state.phase !== "fight" && saved.mode === "free") renderSetup();
   });
 
   renderSetup();
   // peek … 今の状態を見る(動作確認・デバッグ用。画面からは使わない)
-  window.App.battle = { shown, hidden, LEVELS, peek: () => ({ phase: state.phase, answer: state.cur?.show.answer, kind: state.cur?.kind, enemyHp: state.enemyHp, hp: state.hp, combo: state.combo }) };
+  window.App.battle = { shown, hidden, LEVELS, peek: () => ({ phase: state.phase, answer: state.cur?.show.answer, kind: state.cur?.kind, enemyHp: state.enemyHp, hp: state.hp, combo: state.combo, queue: state.stage?.queue.length, damaged: state.damaged }) };
 })();
