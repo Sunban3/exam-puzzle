@@ -20,7 +20,8 @@
   const labelOf = (key) => REASONS.find((r) => r.key === key)?.label || key;
 
   // 保存データの形
-  // { "fe-r05-a-03": { reasons: ["confused"], text: "AとBを逆に覚えてた", at: 1731800000000 } }
+  // { "fe-r05-a-03": { reasons: ["confused"], text: "AとBを逆に覚えてた", at: 1731800000000, ink: { 手書き(あれば) } } }
+  // 手書き(ink)の形は sketch.js の toInk を参照
   // localStorage は書き換えられることもあるので、読み込むときに形を確かめ、知らない値は捨てる
   function load() {
     let raw;
@@ -36,7 +37,8 @@
       const reasons = Array.isArray(n.reasons) ? n.reasons.filter((r) => KNOWN.has(r)) : [];
       const text = typeof n.text === "string" ? n.text.slice(0, TEXT_LIMIT) : "";
       const at = typeof n.at === "number" ? n.at : 0;
-      if (reasons.length || text) out[id] = { reasons, text, at };
+      const ink = window.App.sketch.validInk(n.ink) ? n.ink : null;
+      if (reasons.length || text || ink) out[id] = ink ? { reasons, text, at, ink } : { reasons, text, at };
     });
     return out;
   }
@@ -51,10 +53,13 @@
     return data[id] || null;
   }
 
-  // 理由もメモも空なら、記録ごと消す(空のメモが一覧に並ばないように)
-  function set(id, { reasons, text }) {
-    if (!reasons.length && !text.trim()) delete data[id];
-    else data[id] = { reasons: [...reasons], text: text.slice(0, TEXT_LIMIT), at: Date.now() };
+  // 理由もメモも手書きも空なら、記録ごと消す(空のメモが一覧に並ばないように)
+  function set(id, { reasons, text, ink = null }) {
+    if (!reasons.length && !text.trim() && !ink) delete data[id];
+    else {
+      data[id] = { reasons: [...reasons], text: text.slice(0, TEXT_LIMIT), at: Date.now() };
+      if (ink) data[id].ink = ink;
+    }
     save();
   }
 
@@ -67,7 +72,7 @@
   // onChange があれば、理由を選んだとき・メモを書いたときに知らせる(おねぇモードのリアクション用)
   function editor(q, { open = false, onChange = () => {} } = {}) {
     const saved = get(q.id);
-    const state = { reasons: new Set(saved?.reasons || []), text: saved?.text || "" };
+    const state = { reasons: new Set(saved?.reasons || []), text: saved?.text || "", ink: saved?.ink || null };
 
     const box = make("details", "note-box");
     box.open = open || Boolean(saved);
@@ -75,7 +80,7 @@
 
     const status = make("p", "note-status", saved ? "前に書いたメモを読み込みました" : "");
     const persist = () => {
-      set(q.id, { reasons: [...state.reasons], text: state.text });
+      set(q.id, { reasons: [...state.reasons], text: state.text, ink: state.ink });
       status.textContent = "保存しました";
     };
 
@@ -108,7 +113,20 @@
       onChange({ type: "text", text: state.text });
     });
 
-    box.append(make("p", "note-ask", "なぜ間違えた？（いくつでも）"), chips, area, status);
+    // 文字／手書きの切り替え(計算メモと同じ部品。どちらを使うかは、全部のメモ欄でそろう)
+    // 手書きは、線を1本書き終わるたびに保存する
+    const memo = make("div", "memo-box note-memo");
+    memo.append(make("span", "memo-title", "メモ"), area);
+    const pad = window.App.sketch.attach(memo, area, {
+      onInk(ink) {
+        state.ink = ink;
+        persist();
+        onChange({ type: "ink" });
+      },
+    });
+    pad.load(state.ink);
+
+    box.append(make("p", "note-ask", "なぜ間違えた？（いくつでも）"), chips, memo, status);
     return box;
   }
 
@@ -126,9 +144,14 @@
     n.reasons.forEach((r) => tags.append(make("span", "past-reason", labelOf(r))));
     const nodes = [head];
     if (n.reasons.length) nodes.push(tags);
-    if (n.text) {
+    if (n.text || n.ink) {
       const more = make("details", "past-text");
-      more.append(make("summary", null, "メモを見る（答えが書いてあるかも）"), make("p", null, n.text));
+      more.append(make("summary", null, "メモを見る（答えが書いてあるかも）"));
+      if (n.text) more.append(make("p", null, n.text));
+      // 手書きは、開いたときに描く(閉じている間は描かない)
+      if (n.ink) more.addEventListener("toggle", () => {
+        if (more.open && !more.querySelector(".sketch-view")) more.append(window.App.sketch.view(n.ink, Math.min(n.ink.w, container.clientWidth - 32 || 320)));
+      });
       nodes.push(more);
     }
     container.replaceChildren(...nodes);

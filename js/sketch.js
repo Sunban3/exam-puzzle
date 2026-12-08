@@ -33,10 +33,12 @@
   }
 
   // memoBox … メモ欄の入れ物、textarea … 文字のメモ
-  function attach(memoBox, textarea) {
+  // onInk … 線を1本書き終わったとき・消したときに呼ぶ(振り返りメモで、手書きを保存するため)
+  function attach(memoBox, textarea, { onInk } = {}) {
     const state = {
       strokes: [],      // 書いた線 [{ tool, color, points: [{x, y, w}] }]
-      current: null,    // 書いている途中の線
+      current: null,    // 書いている途中の線(drawn … 画面に描き終わった点の数)
+      pending: null,    // 読み込んだけれど、まだ欄の幅が分からなくて描けていない手書き
       tool: "pen",      // "pen" か "eraser"
       color: "ink",
       penSeen: false,   // 一度でもペンを使ったら、指や手のひらでは書かない
@@ -71,6 +73,7 @@
     toolBtn("1つ戻す", () => {
       state.strokes.pop();
       redraw();
+      changed();
     });
     toolBtn("全部消す", clear);
     const grow = toolBtn("広げる", () => {
@@ -106,29 +109,39 @@
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0); // これ以降は「見た目の px」で描ける
+      if (state.pending) {
+        state.strokes = fromInk(state.pending, width);
+        state.pending = null;
+      }
       redraw();
     }
     if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
 
     // ----- 描く -----
-    const colorOf = (key) => getComputedStyle(document.documentElement).getPropertyValue(COLORS[key]).trim() || "#000";
+    // 色は CSS の変数から取る。getComputedStyle は重いので、描き直すときに1回だけ調べて覚えておく
+    let colors = {};
+    const readColors = () => {
+      const css = getComputedStyle(document.documentElement);
+      colors = Object.fromEntries(Object.entries(COLORS).map(([k, v]) => [k, css.getPropertyValue(v).trim() || "#000"]));
+    };
 
-    function drawStroke(s) {
+    // 線の from 番目の点から最後までを描く(全部描くときは from = 0)
+    function drawStroke(s, from = 0) {
       const pts = s.points;
       ctx.save();
       ctx.globalCompositeOperation = s.tool === "eraser" ? "destination-out" : "source-over"; // 消しゴムは「透明で塗る」
-      ctx.strokeStyle = colorOf(s.color);
+      ctx.strokeStyle = colors[s.color] || "#000";
       ctx.fillStyle = ctx.strokeStyle;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      if (pts.length === 1) {
+      if (from === 0 && pts.length === 1) {
         // 点だけ(トンと置いただけ)
         ctx.beginPath();
         ctx.arc(pts[0].x, pts[0].y, pts[0].w / 2, 0, Math.PI * 2);
         ctx.fill();
       }
       // 2点ずつ、間の点を通る曲線でつなぐ(カクカクしないように)。太さは点ごとに変える(筆圧)
-      for (let i = 1; i < pts.length; i++) {
+      for (let i = Math.max(1, from); i < pts.length; i++) {
         const a = pts[i - 1];
         const b = pts[i];
         const prev = pts[i - 2] || a;
@@ -141,19 +154,48 @@
       ctx.restore();
     }
 
+    // 全部描き直す(1つ戻す・全部消す・大きさが変わったとき・読み込んだときだけ)
     function redraw() {
+      readColors();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      state.strokes.forEach(drawStroke);
-      if (state.current) drawStroke(state.current);
+      state.strokes.forEach((s) => drawStroke(s));
+      if (state.current) {
+        drawStroke(state.current);
+        state.current.drawn = state.current.points.length;
+      }
     }
 
+    // 書いている途中は「増えた点だけ」を、画面の更新(1秒に約60回)に合わせて描き足す
+    // ペンは1秒に240回くらい動きを送ってくるので、そのたびに全部描き直すと、書くほど重くなっていた
+    let frame = 0;
+    function drawNew() {
+      frame = 0;
+      const cur = state.current;
+      if (!cur || cur.drawn >= cur.points.length) return;
+      // 1つ前の点からつなげて描く(つなぎ目が切れないように)
+      drawStroke(cur, Math.max(1, cur.drawn));
+      cur.drawn = cur.points.length;
+    }
+    const requestDraw = () => {
+      if (!frame) frame = requestAnimationFrame(drawNew);
+    };
+
+    let rect = null; // 書き始めたときの欄の位置(1点ごとに測り直すと重いので、書いている間は使い回す)
     function pointOf(e) {
-      const r = canvas.getBoundingClientRect();
+      const r = rect || canvas.getBoundingClientRect();
       const isPen = e.pointerType === "pen";
       // 筆圧：ペンなら 0〜1、マウスは 0.5 くらいが返る。0 が返る環境もあるので下限をつける
       const p = isPen ? Math.max(0.15, e.pressure || 0.5) : 0.5;
       const base = state.tool === "eraser" ? 22 : 2.6;
       return { x: e.clientX - r.left, y: e.clientY - r.top, w: base * (0.4 + p * 1.2) };
+    }
+
+    // 前の点とほとんど同じ場所の点は捨てる(保存するデータも小さくなる)
+    function addPoint(p) {
+      const pts = state.current.points;
+      const last = pts[pts.length - 1];
+      if (last && Math.abs(last.x - p.x) < 0.8 && Math.abs(last.y - p.y) < 0.8) return;
+      pts.push(p);
     }
 
     // 手のひらで書かないように：一度ペンを使ったら、指(touch)は線を引かない
@@ -189,36 +231,61 @@
       } catch {
         /* つかまえられなくても、欄の中なら書ける */
       }
-      state.current = { tool: state.tool, color: state.color, points: [pointOf(e)], id: e.pointerId };
-      redraw();
+      rect = canvas.getBoundingClientRect();
+      readColors();
+      state.current = { tool: state.tool, color: state.color, points: [pointOf(e)], id: e.pointerId, drawn: 0 };
+      drawStroke(state.current);
+      state.current.drawn = 1;
     });
     canvas.addEventListener("pointermove", (e) => {
       if (!state.current || state.current.id !== e.pointerId) return;
       // 速く動かしたときの途中の点も拾う(対応している環境だけ)
       // 対応していても空の配列を返す環境があるので、空なら今の点だけ使う
       const coalesced = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-      const events = coalesced.length ? coalesced : [e];
-      events.forEach((ev) => state.current.points.push(pointOf(ev)));
-      redraw();
+      (coalesced.length ? coalesced : [e]).forEach((ev) => addPoint(pointOf(ev)));
+      requestDraw();
     });
     const end = (e) => {
       if (!state.current || state.current.id !== e.pointerId) return;
-      const { id, ...stroke } = state.current;
+      drawNew(); // 描き残しを描いてから終わる
+      const { id, drawn, ...stroke } = state.current;
       state.strokes.push(stroke);
       state.current = null;
+      rect = null;
       stopDrawing();
-      redraw();
+      changed();
     };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
 
     function clear() {
       state.strokes = [];
+      state.pending = null;
       if (state.current) {
         state.current = null;
         stopDrawing(); // 書いている途中で消したときも「書いている」状態を終わらせる
       }
       redraw();
+      changed();
+    }
+
+    // 変わったことを知らせる(振り返りメモの保存用)
+    function changed() {
+      if (onInk) onInk(state.strokes.length ? toInk(state.strokes, canvas.clientWidth) : null);
+    }
+
+    // 保存してあった手書きを読み込む。欄がまだ見えていない(幅が0)ときは、見えたときに描く
+    function load(ink) {
+      state.strokes = [];
+      state.pending = null;
+      if (!ink) return redraw();
+      const width = canvas.clientWidth;
+      if (width) {
+        state.strokes = fromInk(ink, width);
+        redraw();
+      } else {
+        state.pending = ink;
+      }
     }
 
     // ----- 文字と手書きの切り替え -----
@@ -231,10 +298,83 @@
       if (draw) requestAnimationFrame(resize); // 表示されてから大きさを測る
     }
 
-    const pad = { show, clear: () => { clear(); textarea.value = ""; } };
+    const pad = { show, load, clear: () => { clear(); textarea.value = ""; } };
     pads.push(pad);
     show();
     return pad;
+  }
+
+  // ===== 手書きの保存の形 =====
+  // { w: 書いたときの欄の幅, s: [[道具, 色, [x, y, 太さ×10, x, y, 太さ×10, …]], …] }
+  //   道具 … "p"(ペン) か "e"(消しゴム)、色 … "k"(黒) か "r"(赤)
+  //   座標は整数にまるめる(小数のままだと保存データが何倍にもなる)
+  // 別の幅の欄で見るときは、w との比で拡大・縮小する
+  const INK_LIMIT = 60000; // 1つのメモの手書きの最大(文字数)。大きすぎると保存や同期が重くなる
+  function toInk(strokes, width) {
+    const ink = {
+      w: Math.round(width) || 1,
+      s: strokes.map((st) => [st.tool === "eraser" ? "e" : "p", st.color === "red" ? "r" : "k", st.points.flatMap((p) => [Math.round(p.x), Math.round(p.y), Math.round(p.w * 10)])]),
+    };
+    // 大きすぎるときは、古い線から捨てる
+    while (ink.s.length > 1 && JSON.stringify(ink).length > INK_LIMIT) ink.s.shift();
+    return ink;
+  }
+
+  function fromInk(ink, width) {
+    const k = width / ink.w;
+    return ink.s.map(([tool, color, nums]) => {
+      const points = [];
+      for (let i = 0; i + 2 < nums.length; i += 3) points.push({ x: nums[i] * k, y: nums[i + 1] * k, w: (nums[i + 2] / 10) * Math.max(0.6, k) });
+      return { tool: tool === "e" ? "eraser" : "pen", color: color === "r" ? "red" : "ink", points };
+    });
+  }
+
+  // 形が正しいか確かめる(保存データ・バックアップ・同期から来たものを、そのまま信じない)
+  function validInk(ink) {
+    if (!ink || typeof ink !== "object" || typeof ink.w !== "number" || ink.w <= 0 || !Array.isArray(ink.s)) return false;
+    if (JSON.stringify(ink).length > INK_LIMIT) return false;
+    return ink.s.every((st) => Array.isArray(st) && (st[0] === "p" || st[0] === "e") && (st[1] === "k" || st[1] === "r") && Array.isArray(st[2]) && st[2].every(Number.isFinite));
+  }
+
+  // 見るだけの手書き(自己分析のメモ一覧・前回のメモで使う)。width は表示する幅
+  function view(ink, width = 320) {
+    const canvas = make("canvas", "sketch-view");
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "手書きメモ");
+    const strokes = fromInk(ink, width);
+    // いちばん下の線に合わせて高さを決める(余白を残しすぎない)
+    const bottom = strokes.reduce((m, s) => Math.max(m, ...s.points.map((p) => p.y + p.w)), 40);
+    const height = Math.min(600, Math.ceil(bottom + 8));
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    canvas.style.width = `${width}px`; // 高さは CSS の height: auto で、縦横の比を保ったまま決まる
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const css = getComputedStyle(document.documentElement);
+    const color = { ink: css.getPropertyValue(COLORS.ink).trim() || "#000", red: css.getPropertyValue(COLORS.red).trim() || "#d00" };
+    strokes.forEach((s) => {
+      ctx.save();
+      ctx.globalCompositeOperation = s.tool === "eraser" ? "destination-out" : "source-over";
+      ctx.strokeStyle = ctx.fillStyle = color[s.color];
+      ctx.lineCap = ctx.lineJoin = "round";
+      const pts = s.points;
+      if (pts.length === 1) {
+        ctx.beginPath();
+        ctx.arc(pts[0].x, pts[0].y, pts[0].w / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], prev = pts[i - 2] || a;
+        ctx.beginPath();
+        ctx.lineWidth = (a.w + b.w) / 2;
+        ctx.moveTo((prev.x + a.x) / 2, (prev.y + a.y) / 2);
+        ctx.quadraticCurveTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+    return canvas;
   }
 
   // どこかの欄で切り替えたら、全部の欄をそろえる
@@ -244,5 +384,5 @@
     pads.forEach((p) => p.show());
   }
 
-  window.App.sketch = { attach, isPalm };
+  window.App.sketch = { attach, isPalm, view, validInk };
 })();

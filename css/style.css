@@ -1583,3 +1583,8 @@ body.buddy-on { padding-bottom: 96px; }
 .battle-explain[open] > summary { margin-bottom: 6px; }
 .answer-list .battle-explain { margin: 0; }
 .answer-list .battle-explain > summary { color: inherit; font-weight: 400; }
+
+/* ===== 手書きの振り返りメモ ===== */
+.note-memo { margin-top: 8px; }
+.note-memo .note-text { width: 100%; }
+.sketch-view { display: block; max-width: 100%; height: auto; margin-top: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }

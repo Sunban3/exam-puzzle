@@ -274,6 +274,7 @@
         item.append(head, make("p", "an-item-text", shortText(m.q)));
         if (m.reasons.length) item.append(reasonTags(m.reasons));
         if (m.text) item.append(make("p", "an-memo", m.text));
+        if (m.ink) item.append(window.App.sketch.view(m.ink, Math.min(m.ink.w, 420))); // 手書きのメモ
         return item;
       }));
     }
