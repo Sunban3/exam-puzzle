@@ -1433,3 +1433,5 @@ body.buddy-on { padding-bottom: 96px; }
 .q-image img { display: block; max-width: 100%; height: auto; }
 .choice .label-image { flex: 1; min-width: 0; }
 .choice .label-image .q-image { padding: 4px; }
+.q-image img[title] { cursor: zoom-in; }
+.q-image.zoom img { max-width: none; cursor: zoom-out; }

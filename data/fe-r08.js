@@ -1,7 +1,7 @@
 // 令和8年度 基本情報技術者試験 科目A 公開問題
 // 出典: https://www.ipa.go.jp/shiken/mondai-kaiotu/sg_fe/koukai/2026r08.html
 // 書き方は data/fe-r05.js の説明を参照
-// 図(タイミングチャート)を使う問6は未収録
+// 図の問題は、問題冊子から切り出した画像で出す(images・choiceImages の書き方は data/fe-h30s.js を参照)
 window.QUESTIONS = (window.QUESTIONS || []).concat([
   {
     id: "fe-r08-a-01", year: "R8", no: 1,
@@ -74,6 +74,20 @@ window.QUESTIONS = (window.QUESTIONS || []).concat([
         "実行中のプログラムを一時的に補助記憶へ退避させて、主記憶を空ける",
       ],
     },
+  },
+  {
+    id: "fe-r08-a-06", year: "R8", no: 6,
+    tag: "テクノロジ：コンピュータ構成要素",
+    stem: "図の回路のA及びBに信号を入力したときに，Yに出力される信号のタイミングチャートとして，適切なものはどれか。",
+    images: [{ src: "img/r08/06.png", w: 409, alt: "問6の図" }],
+    choiceImages: [
+      { src: "img/r08/06a.png", w: 264 },
+      { src: "img/r08/06b.png", w: 258 },
+      { src: "img/r08/06c.png", w: 262 },
+      { src: "img/r08/06d.png", w: 258 },
+    ],
+    choices: ["選択肢1の図", "選択肢2の図", "選択肢3の図", "選択肢4の図"],
+    answer: 1,
   },
   {
     id: "fe-r08-a-07", year: "R8", no: 7,

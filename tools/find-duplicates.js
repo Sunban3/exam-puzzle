@@ -4,7 +4,7 @@
 const path = require("path");
 
 global.window = {};
-for (const year of ["r05", "r06", "r07", "r08", "r01a", "h31s", "h30s", "h30a"]) {
+for (const year of ["r05", "r06", "r07", "r08", "r01a", "h31s", "h30s", "h30a", "sa"]) {
   require(path.join(__dirname, "..", "data", `fe-${year}.js`));
 }
 const questions = window.QUESTIONS;

@@ -9,6 +9,7 @@ window.App = window.App || {};
   const EXAMS = {
     H30S: "平成30年度 春期 基本情報技術者試験 午前",
     H30A: "平成30年度 秋期 基本情報技術者試験 午前",
+    SA: "基本情報技術者試験 科目A サンプル問題セット（2022年12月公開）",
     H31S: "平成31年度 春期 基本情報技術者試験 午前",
     R1A: "令和元年度 秋期 基本情報技術者試験 午前",
     R5: "令和5年度 基本情報技術者試験 科目A 公開問題",
@@ -50,7 +51,8 @@ window.App = window.App || {};
   // 表・プログラム・図の説明など、問題文の下につく「おまけ」を作る
   // 画像を1枚出す。src と alt は属性に入れるだけ(HTMLとして読まないので安全)
   // width は表示する幅(px)。画面が狭いときは CSS で縮む
-  function imageBox(src, alt, width) {
+  // zoomable なら、押すと大きく表示する(スマホで細かい図を読むため。横にはみ出した分はスクロール)
+  function imageBox(src, alt, width, zoomable = false) {
     const box = make("figure", "q-image");
     const img = make("img");
     img.src = src;
@@ -58,6 +60,13 @@ window.App = window.App || {};
     img.loading = "lazy";
     img.decoding = "async";
     if (width) img.width = width;
+    if (zoomable && width) {
+      img.title = "押すと拡大";
+      img.addEventListener("click", () => {
+        const on = box.classList.toggle("zoom");
+        img.style.width = on ? `${Math.round(width * 1.8)}px` : "";
+      });
+    }
     box.append(img);
     return box;
   }
@@ -66,7 +75,7 @@ window.App = window.App || {};
     const frag = document.createDocumentFragment();
 
     // 図の画像(IPAの問題冊子から切り出したもの)。src はデータに書いた自分のサイトの画像だけ
-    (q.images || []).forEach((im) => frag.append(imageBox(im.src, im.alt, im.w)));
+    (q.images || []).forEach((im) => frag.append(imageBox(im.src, im.alt, im.w, true)));
     if (q.figure) frag.append(make("pre", "figure", q.figure));
     if (q.code) frag.append(make("pre", "code", q.code));
 

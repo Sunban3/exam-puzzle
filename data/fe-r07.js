@@ -1,7 +1,7 @@
 // 令和7年度 基本情報技術者試験 科目A 公開問題
 // 出典: https://www.ipa.go.jp/shiken/mondai-kaiotu/sg_fe/koukai/2025r07.html
 // 書き方は data/fe-r05.js の説明を参照
-// 図を使う問14は未収録
+// 図の問題は、問題冊子から切り出した画像で出す(images・choiceImages の書き方は data/fe-h30s.js を参照)
 window.QUESTIONS = (window.QUESTIONS || []).concat([
   {
     id: "fe-r07-a-01", year: "R7", no: 1,
@@ -183,6 +183,14 @@ window.QUESTIONS = (window.QUESTIONS || []).concat([
         "プロダクトの価値に責任をもち、バックログの内容や優先順位を決める",
       ],
     },
+  },
+  {
+    id: "fe-r07-a-14", year: "R7", no: 14, calc: true,
+    tag: "マネジメント：プロジェクトマネジメント",
+    stem: "図は，あるプロジェクトの作業A～Iとその作業日数を表している。このプロジェクトの最短所要日数は何日か。",
+    images: [{ src: "img/r07/14.png", w: 479, alt: "問14の図" }],
+    choices: ["27", "28", "29", "31"],
+    answer: 3,
   },
   {
     id: "fe-r07-a-15", year: "R7", no: 15,
