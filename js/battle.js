@@ -579,6 +579,8 @@
       if (crit) why.push(`速攻 ×${CRITICAL}`);
       if (state.unsure) why.push(`自信なし ×${UNSURE}`);
       if (why.length) msgs.push(make("p", "battle-why", why.join("　")));
+      // 正解したときは折りたたみ。開いたら、自動で次に進むのを止める(ゆっくり読めるように)
+      msgs.push(explainDetails(state.cur, "解説を見る", () => clearTimeout(state.auto)));
       if (state.combo >= 3) window.App.buddy.say("battleCombo", { rate: state.combo }, "mid");
     } else {
       state.combo = 0;
@@ -590,9 +592,7 @@
       if (state.stage) state.stage.queue.push({ kind: kind === "match" ? "choice" : kind, q }); // 正解し直すまで倒せない
       msgs.push(make("p", "score", i === null ? `時間切れ… 正解は ${NUMBERS[show.answer]}` : `不正解… 正解は ${NUMBERS[show.answer]}`));
       msgs.push(make("p", "battle-why", `${state.unsure ? "自信なしなので、ダメージ半分。" : ""}反撃を受けた！${state.stage ? "この問題は、あとでもう一度出るよ。" : ""}`));
-      if (kind === "match") msgs.push(make("p", "fix", `${NUMBERS[show.answer]} ${show.choices[show.answer]}`));
-      const tech = window.App.technique.explain(q);
-      if (tech) msgs.push(tech);
+      msgs.push(...explainNodes(state.cur)); // 間違えたときは、解説を最初から全部見せる
     }
     el.feedback.className = `battle-feedback ${ok ? "ok" : "ng"}`;
     el.feedback.replaceChildren(...msgs);
@@ -646,6 +646,45 @@
     node.classList.remove("hit", "crit", "attack", "shake", "flash");
     void node.offsetWidth;
     node.classList.add(...list);
+  }
+
+  // ===== 解説 =====
+  // 答えたあとに出す解説の中身(正解の文章・選択肢の意味・解き方)。バトル中と、終わったあとの一覧で使う
+  function explainNodes({ kind, q, show }) {
+    const nodes = [];
+    // 正解の選択肢の文章(選択肢が図のときは番号だけ)
+    const text = q.choiceImages ? "（図の選択肢）" : show.choices[show.answer];
+    nodes.push(make("p", "battle-answer", `正解：${NUMBERS[show.answer]} ${text}`));
+
+    // 選択肢がそれぞれ何なのか(用語あてはめのデータがある問題)
+    if (q.match) {
+      const box = make("div", "original");
+      box.append(make("p", "original-title", kind === "match" ? "4つの用語と説明" : "選択肢の意味"));
+      matchItems(q).forEach((item, n) => {
+        const row = make("p", "fix");
+        row.append(make("strong", null, `${kind === "match" ? "" : `${NUMBERS[n]} `}${item.term}`), make("span", null, `：${item.meaning}`));
+        box.append(row);
+      });
+      nodes.push(box);
+    }
+
+    // 解き方(計算問題のテクニック／科目Bのポイント)
+    const tech = window.App.technique.explain(q);
+    if (tech) nodes.push(tech);
+    else if (q.point) {
+      const tip = make("div", "original");
+      tip.append(make("p", "original-title", "解き方のポイント"), make("p", "point", q.point));
+      nodes.push(tip);
+    }
+    return nodes;
+  }
+
+  // 折りたたみの解説(開いたら onOpen を呼ぶ)
+  function explainDetails(cur, summary, onOpen) {
+    const d = make("details", "battle-explain");
+    d.append(make("summary", null, summary), ...explainNodes(cur));
+    if (onOpen) d.addEventListener("toggle", () => d.open && onOpen());
+    return d;
   }
 
   // ===== 終わり =====
@@ -709,9 +748,15 @@
     if (state.missed.length) {
       box.append(make("p", "answer-title", "間違えた問題"));
       const list = make("ul", "answer-list");
-      state.missed.forEach(({ show }) => {
+      // 同じ問題を2回間違えても1回だけ並べる。押すと解説が開く
+      const seen = new Set();
+      state.missed.forEach((cur) => {
+        const key = `${cur.kind}:${cur.q.id}:${cur.show.answer}`;
+        if (seen.has(key)) return;
+        seen.add(key);
         const li = make("li", "ng");
-        li.append(make("span", null, show.stem.replace(/\s+/g, " ").slice(0, 80) + (show.stem.length > 80 ? "…" : "")), make("br"), make("strong", null, `正解：${NUMBERS[show.answer]} ${show.choices[show.answer]}`));
+        const stem = cur.show.stem.replace(/\s+/g, " ");
+        li.append(explainDetails(cur, stem.slice(0, 80) + (stem.length > 80 ? "…" : "")));
         list.append(li);
       });
       box.append(list);

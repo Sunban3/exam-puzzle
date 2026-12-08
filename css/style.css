@@ -1575,3 +1575,11 @@ body.buddy-on { padding-bottom: 96px; }
 .stage-stars { color: var(--c2); letter-spacing: 0.1em; }
 .stage-info { font-size: 0.72rem; color: var(--muted); text-align: center; }
 .battle-stars { margin: 0; font-size: 2.2rem; color: var(--c2); letter-spacing: 0.15em; animation: pop 0.5s ease-out; }
+
+/* ===== バトルの解説 ===== */
+.battle-answer { margin: 6px 0 0; font-weight: 700; color: var(--ok); }
+.battle-explain { margin-top: 6px; }
+.battle-explain > summary { cursor: pointer; font-weight: 700; color: var(--accent); }
+.battle-explain[open] > summary { margin-bottom: 6px; }
+.answer-list .battle-explain { margin: 0; }
+.answer-list .battle-explain > summary { color: inherit; font-weight: 400; }
