@@ -214,7 +214,7 @@ window.QUESTIONS = (window.QUESTIONS || []).concat([
       "メモリセルはフリップフロップで構成され，キャッシュメモリに用いられる。",
       "リフレッシュ動作が必要なメモリであり，PCの主記憶として用いられる。",
     ],
-    answer: 2,
+    answer: 3,
     match: { terms: ["EEPROM", "フラッシュメモリ", "SRAM", "DRAM"] },
   },
   {
@@ -228,14 +228,14 @@ window.QUESTIONS = (window.QUESTIONS || []).concat([
       { src: "img/h30a/22d.png", w: 262 },
     ],
     choices: ["選択肢1の図", "選択肢2の図", "選択肢3の図", "選択肢4の図"],
-    answer: 3,
+    answer: 1,
   },
   {
     id: "fe-h30a-am-23", year: "H30A", no: 23,
     tag: "テクノロジ：コンピュータ構成要素",
     stem: "二次電池（充電式電池）はどれか。",
     choices: ["アルカリマンガン乾電池", "酸化銀電池", "燃料電池", "リチウムイオン電池"],
-    answer: 1,
+    answer: 3,
   },
   {
     id: "fe-h30a-am-24", year: "H30A", no: 24,
@@ -335,7 +335,7 @@ window.QUESTIONS = (window.QUESTIONS || []).concat([
     tag: "テクノロジ：ネットワーク",
     stem: "インターネットにおける電子メールの規約で，ヘッダフィールドの拡張を行い，テキストだけでなく，音声，画像なども扱えるようにしたものはどれか。",
     choices: ["HTML", "MHS", "MIME", "SMTP"],
-    answer: 1,
+    answer: 2,
   },
   {
     id: "fe-h30a-am-35", year: "H30A", no: 35,
@@ -360,14 +360,14 @@ window.QUESTIONS = (window.QUESTIONS || []).concat([
       "アプリケーションソフトウェアの著作権が作成者にあることを証明する。",
       "アプリケーションソフトウェアの利用者による修正や改変を不可能にする。",
     ],
-    answer: 3,
+    answer: 0,
   },
   {
     id: "fe-h30a-am-37", year: "H30A", no: 37, calc: true,
     tag: "テクノロジ：セキュリティ",
     stem: "AES-256で暗号化されていることが分かっている暗号文が与えられているとき，ブルートフォース攻撃で鍵と解読した平文を得るまでに必要な試行回数の最大値はどれか。",
     choices: ["256", "2¹²⁸", "2²⁵⁵", "2²⁵⁶"],
-    answer: 1,
+    answer: 3,
   },
   {
     id: "fe-h30a-am-38", year: "H30A", no: 38,
@@ -387,14 +387,14 @@ window.QUESTIONS = (window.QUESTIONS || []).concat([
     stem: "JIS Q 27000:2014（情報セキュリティマネジメントシステム－用語）における真正性及び信頼性に対する定義a～dの組みのうち，適切なものはどれか。",
     figure: "〔定義〕\na　意図する行動と結果とが一貫しているという特性\nb　エンティティは，それが主張するとおりのものであるという特性\nc　認可されたエンティティが要求したときに，アクセス及び使用が可能であるという特性\nd　認可されていない個人，エンティティ又はプロセスに対して，情報を使用させず，また，開示しないという特性",
     choices: ["真正性：a　信頼性：c", "真正性：b　信頼性：a", "真正性：b　信頼性：d", "真正性：d　信頼性：a"],
-    answer: 0,
+    answer: 1,
   },
   {
     id: "fe-h30a-am-40", year: "H30A", no: 40,
     tag: "テクノロジ：セキュリティ",
     stem: "組織的なインシデント対応体制の構築や運用を支援する目的でJPCERT/CCが作成したものはどれか。",
     choices: ["CSIRTマテリアル", "ISMSユーザーズガイド", "証拠保全ガイドライン", "組織における内部不正防止ガイドライン"],
-    answer: 2,
+    answer: 0,
   },
   {
     id: "fe-h30a-am-41", year: "H30A", no: 41,
