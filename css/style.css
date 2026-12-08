@@ -951,7 +951,7 @@ button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
   .app-header { flex-wrap: wrap; gap: 8px; }
   .tabs {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     width: 100%;
     margin-left: 0;
     border-radius: 14px;
@@ -1451,3 +1451,81 @@ body.buddy-on { padding-bottom: 96px; }
 .answer-list li.ng { border-left-color: var(--ng); background: var(--ng-soft); }
 .answer-list .mark { display: inline-block; width: 1.4em; font-weight: 700; color: var(--ok); }
 .answer-list li.ng .mark { color: var(--ng); }
+
+/* ===== バトル ===== */
+.battle-setup, .battle-end { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; display: grid; gap: 8px; }
+.battle-title, .battle-result { margin: 0; font-size: 1.3rem; }
+.battle-lead, .battle-note { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.battle-label { margin: 8px 0 0; font-weight: 700; font-size: 0.9rem; }
+.battle-detail { margin: 4px 0; padding-left: 1.2em; font-size: 0.9rem; line-height: 1.7; }
+.battle-best { margin: 0; font-weight: 700; color: var(--accent); }
+.battle-record { margin: 0; font-weight: 700; color: var(--c2); font-size: 1.1rem; animation: pop 0.5s ease-out; }
+.battle-start { justify-self: start; margin-top: 8px; font-size: 1.05rem; padding: 12px 28px; }
+.battle-end.win .battle-result { color: var(--ok); animation: pop 0.5s ease-out; }
+.battle-end.lose .battle-result { color: var(--ng); }
+.battle-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.battle-buttons button:not(.primary) { padding: 10px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+
+.battle-fight { display: grid; gap: 10px; }
+.battle-enemy {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--accent-soft), var(--surface));
+  border: 1px solid var(--border);
+}
+.enemy-name { margin: 0; font-weight: 700; }
+.monster { line-height: 0; animation: float 2.4s ease-in-out infinite; }
+.monster svg { display: block; }
+@keyframes float { 50% { transform: translateY(-6px); } }
+/* 当たったとき：一瞬止まってから揺れる(ヒットストップ) */
+.monster.hit { animation: hitstop 0.45s steps(1) both, float 2.4s ease-in-out 0.45s infinite; }
+.monster.hit .monster-body { animation: hurt 0.45s; }
+.monster.crit { animation: hitstop 0.6s steps(1) both, float 2.4s ease-in-out 0.6s infinite; }
+@keyframes hitstop {
+  0% { transform: translate(0, 0) scale(1.08); }
+  25% { transform: translate(-8px, 2px); }
+  45% { transform: translate(7px, -2px); }
+  65% { transform: translate(-4px, 1px); }
+  85% { transform: translate(2px, 0); }
+  100% { transform: none; }
+}
+@keyframes hurt { 0%, 40% { fill: #fff; } }
+/* 反撃：敵が前に出てくる */
+.monster.attack { animation: lunge 0.4s ease-out, float 2.4s ease-in-out 0.4s infinite; }
+@keyframes lunge { 40% { transform: scale(1.25) translateY(8px); } }
+.hp-bar, .time-bar { width: min(320px, 100%); height: 12px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.hp-fill, .time-fill { display: block; height: 100%; border-radius: inherit; transition: width 0.4s ease-out; }
+.hp-fill { background: var(--ng); }
+.hp-text { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.time-bar { width: 100%; height: 8px; }
+.time-fill { background: var(--accent); transition: width 0.1s linear; }
+.time-bar.hurry .time-fill { background: var(--ng); }
+.damage-layer { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: center; }
+.damage { grid-area: 1 / 1; font-size: 2rem; font-weight: 800; color: var(--ng); text-shadow: 0 2px 0 #fff, 0 0 8px #fff; animation: dmg 1s ease-out forwards; }
+.damage.crit { font-size: 2.8rem; color: var(--c2); }
+@keyframes dmg { 0% { transform: translateY(10px) scale(0.6); opacity: 0; } 20% { transform: translateY(-20px) scale(1.2); opacity: 1; } 100% { transform: translateY(-60px); opacity: 0; } }
+.battle-me { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hearts { margin: 0; font-weight: 700; color: var(--ng); letter-spacing: 0.05em; }
+.combo { margin: 0; font-weight: 800; color: var(--accent); }
+.combo.hot { color: var(--c2); animation: pop 0.35s ease-out; }
+.battle-q { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+.battle-tag { margin: 0 0 8px; font-size: 0.8rem; color: var(--accent); font-weight: 700; }
+.battle-unsure { justify-self: start; }
+.battle-feedback:empty { display: none; }
+.battle-feedback { padding: 12px 14px; border-radius: 12px; border-left: 4px solid var(--ok); background: var(--ok-soft); }
+.battle-feedback.ng { border-left-color: var(--ng); background: var(--ng-soft); }
+.battle-feedback .score { margin: 0 0 4px; }
+.battle-why { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.battle-next { justify-self: end; }
+.battle-quit { justify-self: start; }
+/* 画面全体の演出(クリティカルで光る・反撃で揺れる) */
+#battle-root.flash { animation: flash 0.35s; }
+@keyframes flash { 0% { filter: brightness(1.6); } }
+#battle-root.shake { animation: shake 0.4s; }
+@media (prefers-reduced-motion: reduce) {
+  .monster, .monster.hit, .monster.crit, .monster.attack, #battle-root.flash, #battle-root.shake { animation: none; }
+}

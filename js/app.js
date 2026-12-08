@@ -5,6 +5,7 @@
   const { storage, filter, createSession } = window.App;
   const VIEW_KEY = "exam-puzzle:view";
   const ANALYSIS = "analysis";
+  const BATTLE = "battle"; // バトルも、問題を解くけれど流れの管理役(セッション)は使わない(battle.js が自分で管理する)
 
   // 各モードに「流れの管理役(セッション)」をつける
   const players = { match: window.App.match, choice: window.App.choice, kamokuB: window.App.kamokuB };
@@ -35,11 +36,15 @@
     });
     // 自己分析は、問題を解くモードではない(ジャンルの絞り込みも使わない)
     const isAnalysis = view === ANALYSIS;
+    const isBattle = view === BATTLE;
     document.getElementById("view-analysis").hidden = !isAnalysis;
+    document.getElementById("view-battle").hidden = !isBattle;
     document.getElementById("filter").hidden = isAnalysis;
     storage.set(VIEW_KEY, view);
+    if (isBattle) window.App.battle.shown();
+    else window.App.battle.hidden(); // バトルの途中で別のタブに行ったら、制限時間を止める
     if (isAnalysis) window.App.analysis.render(); // 開くたびに最新の記録で描き直す
-    else sessions[view].shown();
+    else if (!isBattle) sessions[view].shown();
   }
 
   // イベント委任: タブの親に1つだけイベントをつける

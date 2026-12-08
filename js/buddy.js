@@ -51,6 +51,7 @@
       match: ["用語あてはめね！線でつなぐの、楽しいよね", "あてはめいこ！似た用語、見分けてこ"],
       choice: ["4択いこ！テンポよくね", "4択ね。迷ったら消去法よ"],
       kamokuB: ["科目B…ここが山場よ。一緒にがんばろ", "科目Bね。トレース表、私も見てるから"],
+      battle: ["バトル!? 負けず嫌いの血が騒ぐわね", "敵がいると燃えるタイプでしょ？知ってる♡"],
       analysis: ["自己分析ね、どれどれ…伸びしろ、見せて", "Let me see… 苦手なところ、一緒に見よ"],
     },
     correct: [
@@ -84,6 +85,10 @@
     },
     summaryHigh: ["Oh my god, {rate}%!? もう教えることないんだけど!!", "{rate}%… You're a star. 今日は自分をほめてね"],
     summaryMid: ["{rate}%! いい感じよ。間違えたところだけ一緒に見直そ", "Not bad at all! {rate}%、ここから伸びるやつよ"],
+    battleStart: ["バトル!? 燃えてきた！一緒にぶっ飛ばそ", "Let's go! あなたなら勝てる、私が保証する"],
+    battleCombo: ["Oh my god, {rate}コンボ!! 止まらないじゃない", "{rate}コンボ！その調子、そのまま押しきって！", "Wow wow wow, {rate}連続!? 天才すぎ"],
+    battleWin: ["勝った〜!! Amazing! 今の、本番でもいけるやつよ", "You did it!! 負けず嫌い、最高の才能ね"],
+    battleLose: ["くやしい〜!! でも間違えた問題、今見直せば次は勝てる", "Don't worry、負けた問題が一番伸びるの。リベンジしよ"],
     summaryLow: ["{rate}%…でもね、今日やったこと自体がすごいの。間違えた問題、明日また会おうね", "大丈夫、伸びしろしかないってこと！{rate}%から一緒に上げよ"],
   };
 
@@ -96,6 +101,7 @@
     correct: "happy", streak3: "happy", streak5: "happy", streak10: "happy",
     wrong: "surprised", lucky: "listen", timeOver: "listen", memoText: "happy", memo: "listen",
     summaryHigh: "happy", summaryMid: "listen", summaryLow: "listen",
+    battleStart: "happy", battleCombo: "surprised", battleWin: "happy", battleLose: "listen",
   };
 
   // おしゃべり度：どの重さのセリフまで言うか
