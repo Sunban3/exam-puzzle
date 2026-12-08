@@ -163,11 +163,23 @@
       btn.classList.add("paired");
       if (owner === state.justPaired) btn.classList.add("pop");
     }
-    btn.append(badge, make("span", "label", q.items[m].meaning));
+    const label = make("span", "label", q.items[m].meaning);
+    btn.append(badge, label);
 
+    // 答え合わせのあとは、カードの中に正解を書く(色だけだと、どれが正解か分からないため)
+    //   バッジ … 自分がつないだ番号ではなく、正解の番号に変える
+    //   1行目 … 合っていれば「✓ 正解の用語」、違っていれば「あなた：① → 正解：② 用語」
     if (state.checked) {
-      btn.classList.add(owner === m ? "correct" : "wrong");
+      const ok = owner === m;
+      btn.classList.add(ok ? "correct" : "wrong");
       btn.disabled = true;
+      badge.textContent = NUMBERS[m];
+      btn.style.setProperty("--pair", colorOf(m));
+      const verdict = make("span", "verdict");
+      const answer = make("span", "verdict-ok", `${ok ? "✓ " : "正解："}${NUMBERS[m]} ${q.items[m].term}`);
+      if (ok) verdict.append(answer);
+      else verdict.append(make("span", "verdict-mine", `あなた：${NUMBERS[owner]}`), make("span", "verdict-arrow", "→"), answer);
+      label.prepend(verdict);
     }
 
     btn.addEventListener("click", () => {
@@ -222,6 +234,16 @@
       if (t === state.justPaired) path.classList.add("draw");
       if (state.checked) path.classList.add(m === t ? "correct" : "wrong");
       el.lines.append(path);
+
+      // 間違えたところは、自分の線(赤い点線)を薄くして、正しい線(緑)を引き直す
+      const right = el.meanings.querySelector(`[data-meaning="${t}"]`);
+      if (state.checked && m !== t && right) {
+        const fixLine = document.createElementNS(SVG_NS, "path");
+        fixLine.setAttribute("d", curve(anchor(from, "right"), anchor(right, "left")));
+        fixLine.setAttribute("pathLength", "1");
+        fixLine.classList.add("line", "correct", "draw");
+        el.lines.append(fixLine);
+      }
     });
 
     if (state.selectedTerm !== null && !state.checked) {
@@ -266,17 +288,17 @@
     const box = el.result;
     box.replaceChildren();
     box.classList.toggle("perfect", allCorrect);
-    box.append(
-      make("p", "score", allCorrect ? `全問正解！ ${correctCount} / ${q.items.length}` : `${correctCount} / ${q.items.length} 正解`),
-      session().reviewBox(q, rec)
-    );
+    box.append(make("p", "score", allCorrect ? `全問正解！ ${correctCount} / ${q.items.length}` : `${correctCount} / ${q.items.length} 正解`));
 
+    // 正しい組み合わせを、4つ全部 ✓✗ つきで出す(答えを確かめてから、下のメモを書けるように上に置く)
+    const list = make("ul", "answer-list");
     q.items.forEach((item, t) => {
-      if (state.pairs[t] === t) return;
-      const row = make("p", "fix");
-      row.append(make("strong", null, `${NUMBERS[t]} ${item.term}`), make("span", null, `：${item.meaning}`));
-      box.append(row);
+      const ok = state.pairs[t] === t;
+      const li = make("li", ok ? "ok" : "ng");
+      li.append(make("span", "mark", ok ? "✓" : "✗"), make("strong", null, `${NUMBERS[t]} ${item.term}`), make("span", null, `：${item.meaning}`));
+      list.append(li);
     });
+    box.append(make("p", "answer-title", "正しい組み合わせ"), list);
 
     const ans = make("div", "original");
     ans.append(
@@ -284,7 +306,7 @@
       make("p", null, q.stem),
       make("p", "original-answer", `${NUMBERS[q.answer]} ${q.items[q.answer].term}`)
     );
-    box.append(ans);
+    box.append(ans, session().reviewBox(q, rec)); // 振り返りメモは最後
 
     box.hidden = false;
     el.check.hidden = true;

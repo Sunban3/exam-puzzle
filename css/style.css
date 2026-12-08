@@ -1435,3 +1435,19 @@ body.buddy-on { padding-bottom: 96px; }
 .choice .label-image .q-image { padding: 4px; }
 .q-image img[title] { cursor: zoom-in; }
 .q-image.zoom img { max-width: none; cursor: zoom-out; }
+
+/* ===== 用語あてはめの答え合わせ ===== */
+/* 説明カードの1行目に出す正解 */
+.verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; font-size: 0.85rem; font-weight: 700; }
+.verdict-ok { color: var(--ok); }
+.verdict-mine { color: var(--ng); text-decoration: line-through; }
+.verdict-arrow { color: var(--muted); font-weight: 400; }
+.card.meaning .label { display: flex; flex-direction: column; }
+.line.wrong { opacity: 0.45; }
+/* 結果の「正しい組み合わせ」 */
+.answer-title { margin: 12px 0 6px; font-weight: 700; }
+.answer-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.answer-list li { display: block; padding: 8px 10px; border-radius: 8px; border-left: 4px solid var(--ok); background: var(--ok-soft); line-height: 1.6; }
+.answer-list li.ng { border-left-color: var(--ng); background: var(--ng-soft); }
+.answer-list .mark { display: inline-block; width: 1.4em; font-weight: 700; color: var(--ok); }
+.answer-list li.ng .mark { color: var(--ng); }
