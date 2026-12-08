@@ -4,18 +4,33 @@
 (() => {
   "use strict";
 
-  const { make, storage, records, notes, buddy } = window.App;
+  const { make, storage, records, notes, buddy, shuffle, filter } = window.App;
   const STEP = 5;
   const DEFAULT_COUNT = 15;
   const CALC_EVERY = 5; // 計算問題を何問ごとに入れるか
   const ENDLESS_CHUNK = 10; // エンドレスで、一度に選ぶ問題の数(出し終わったら選び直す)
 
-  // エンドレスの種類：どの問題を出すか
-  const ENDLESS_KINDS = [
-    { key: "knowledge", label: "知識だけ", match: (q) => !q.calc },
-    { key: "calc", label: "計算だけ", match: (q) => Boolean(q.calc) },
-    { key: "mix", label: "ミックス", match: () => true },
+  // エンドレスに入れる問題の種類(それぞれオン・オフできる。全部まぜて1つのエンドレスにする)
+  //   form … どの形で出すか。"choice" は4択、"match" は線でつなぐ
+  //          記録も、出した形のモードにつける(4択で解いたら4択の記録、つないだらあてはめの記録)
+  const ENDLESS_TYPES = [
+    { key: "knowledge", label: "知識", form: "choice", match: (q) => !q.calc },
+    { key: "match", label: "あてはめ", form: "match", match: (q) => Boolean(q.match) },
+    { key: "calc", label: "計算", form: "choice", match: (q) => Boolean(q.calc) },
   ];
+  const ENDLESS_KEY = "exam-puzzle:endless-types"; // 4択タブと用語あてはめタブで共通
+
+  // オン・オフの設定を読む(まだ保存していないときは、全部オン)
+  function loadEndlessTypes() {
+    const saved = String(storage.get(ENDLESS_KEY) || "").split(",");
+    const on = ENDLESS_TYPES.filter((t) => saved.includes(t.key)).map((t) => t.key);
+    return new Set(storage.get(ENDLESS_KEY) == null ? ENDLESS_TYPES.map((t) => t.key) : on);
+  }
+
+  // エンドレスで出せる問題(ジャンルの絞り込みだけを使う。どの形で出すかは種類で決める)
+  function endlessPool() {
+    return (window.QUESTIONS || []).filter(filter.matches);
+  }
 
   // player に必要なもの:
   //   questions() … いまの絞り込みで出せる問題の配列
@@ -62,7 +77,8 @@
       queue: [],            // 出題する問題の番号の列
       pos: 0,               // いま何問目か(0から)
       results: [],          // { q, ok, seconds?, over? } の列(seconds はかかった秒数)
-      endless: null,        // エンドレス中なら、その種類(ENDLESS_KINDS の1つ)
+      endless: null,        // エンドレス中なら { types, label }(types はオンにした種類の Set)
+      // エンドレス中の queue は、番号ではなく { q, type } の列(type は ENDLESS_TYPES の1つ)
     };
 
     function loadTarget() {
@@ -140,21 +156,50 @@
       renderEndlessKinds();
     }
 
-    // エンドレスのボタン(種類ごとに、出せる問題の数も出す)
+    // エンドレスの設定：種類ごとのオン・オフ(出せる問題の数つき)と、はじめるボタン
+    // 線でつなぐ画面は「用語あてはめ」タブにしかないので、エンドレスはいつもそこで解く
+    // (4択タブで押したときは、用語あてはめタブに移ってから始める)
     function renderEndlessKinds() {
       if (!el.endlessKinds) return;
-      const qs = player.questions();
-      el.endlessKinds.replaceChildren(
-        ...ENDLESS_KINDS.map((kind) => {
-          const n = qs.filter(kind.match).length;
-          const btn = make("button", "endless-kind");
-          btn.type = "button";
-          btn.disabled = n === 0;
-          btn.append(make("span", "endless-kind-name", kind.label), make("span", "endless-kind-count", `${n}問`));
-          btn.addEventListener("click", () => startEndless(kind));
-          return btn;
-        })
-      );
+      const pool = endlessPool();
+      const on = loadEndlessTypes();
+      const chips = make("div", "endless-types");
+      ENDLESS_TYPES.forEach((t) => {
+        const n = pool.filter(t.match).length;
+        const btn = make("button", "endless-kind");
+        btn.type = "button";
+        btn.disabled = n === 0;
+        btn.setAttribute("aria-pressed", String(on.has(t.key) && n > 0));
+        btn.append(
+          make("span", "endless-kind-state", on.has(t.key) && n > 0 ? "ON" : "OFF"),
+          make("span", "endless-kind-name", t.label),
+          make("span", "endless-kind-count", `${n}問`)
+        );
+        btn.addEventListener("click", () => {
+          const next = loadEndlessTypes();
+          if (next.has(t.key)) next.delete(t.key);
+          else next.add(t.key);
+          storage.set(ENDLESS_KEY, [...next].join(",")); // 全部オフも保存できる(はじめるボタンが押せなくなるだけ)
+          renderEndlessKinds();
+        });
+        chips.append(btn);
+      });
+
+      const usable = ENDLESS_TYPES.filter((t) => on.has(t.key) && pool.some(t.match));
+      const startBtn = make("button", "primary endless-start", usable.length ? `エンドレスをはじめる（${endlessLabel(usable)}）` : "どれか1つをオンにしてね");
+      startBtn.type = "button";
+      startBtn.disabled = !usable.length;
+      startBtn.addEventListener("click", () => {
+        if (player.playItem) startEndless();
+        else window.App.openEndless(); // 4択タブ → 用語あてはめタブで始める
+      });
+      const nodes = [chips, startBtn];
+      if (!player.playItem) nodes.push(make("p", "endless-note", "はじめると「用語あてはめ」タブに移ります（線でつなぐ問題も出せるように）"));
+      el.endlessKinds.replaceChildren(...nodes);
+    }
+
+    function endlessLabel(types) {
+      return types.length === ENDLESS_TYPES.length ? "全部" : types.map((t) => t.label).join("・");
     }
 
     function changeTarget(diff) {
@@ -169,7 +214,7 @@
 
     // ===== 解く =====
     function start() {
-      if (state.endless) return startEndless(state.endless); // 結果画面の「もう一度」は、同じエンドレスで
+      if (state.endless) return startEndless(); // 結果画面の「もう一度」は、エンドレスで
       setEndless(null);
       const calcEvery = state.calcOn && hasCalc() ? CALC_EVERY : 0;
       const skipCalc = Boolean(player.calcIsExtra) && !calcEvery;
@@ -182,13 +227,18 @@
     }
 
     // ===== エンドレス =====
-    function setEndless(kind) {
-      state.endless = kind;
-      if (el.endlessBar) el.endlessBar.hidden = !kind;
+    function setEndless(value) {
+      state.endless = value;
+      if (el.endlessBar) el.endlessBar.hidden = !value;
     }
 
-    function startEndless(kind) {
-      setEndless(kind);
+    // いまの設定(オンの種類)でエンドレスを始める
+    function startEndless() {
+      const pool = endlessPool();
+      const on = loadEndlessTypes();
+      const types = ENDLESS_TYPES.filter((t) => on.has(t.key) && pool.some(t.match));
+      if (!types.length) return;
+      setEndless({ types, label: endlessLabel(types) });
       state.queue = [];
       state.pos = 0;
       state.results = [];
@@ -198,29 +248,48 @@
       playCurrent();
     }
 
-    // 次の10問を選ぶ。選び方は普通のときと同じ(復習の時期が来たもの → 新しい問題 → …)
+    // 次の10問を選ぶ。種類ごとに、普通のときと同じ選び方(復習の時期が来たもの → 新しい問題 → …)で
+    // 同じくらいの数ずつ選んで、まぜる。記録は種類の形(4択／あてはめ)ごとに見る
     // 答えるたびに記録が変わるので、選び直すと、間違えた問題はまた出てくる(正解した問題は後回しになる)
     function refillEndless() {
-      const all = player.questions();
-      const pool = []; // [all の中の番号]
-      all.forEach((q, i) => {
-        if (state.endless.match(q)) pool.push(i);
+      const pool = endlessPool();
+      const types = state.endless.types;
+      const per = Math.ceil(ENDLESS_CHUNK / types.length); // 3種類なら 4問ずつ選んで、10問にする
+      const lists = types.map((type) => {
+        const qs = pool.filter(type.match);
+        return records.plan(type.form, qs, Math.min(per, qs.length)).map((k) => ({ q: qs[k], type }));
       });
-      const n = Math.min(ENDLESS_CHUNK, pool.length);
-      const picked = records.plan(mode, pool.map((i) => all[i]), n).map((k) => pool[k]);
+
+      // 種類を交互に取っていく。同じ問題が「知識」と「あてはめ」の両方で選ばれたら、1つだけにする
+      const seen = new Set();
+      const picked = [];
+      for (let r = 0; picked.length < ENDLESS_CHUNK && lists.some((l) => r < l.length); r++) {
+        lists.forEach((l) => {
+          const item = l[r];
+          if (!item || seen.has(item.q.id) || picked.length >= ENDLESS_CHUNK) return;
+          seen.add(item.q.id);
+          picked.push(item);
+        });
+      }
 
       // 直前に間違えた問題は、10問の後ろに回らないように前の方へ寄せる(すぐ解き直せるように)
-      const wrongLast = (i) => records.get(mode, all[i].id)?.history.at(-1)?.ok === false;
-      const ordered = [...picked.filter(wrongLast), ...picked.filter((i) => !wrongLast(i))];
+      const wrongLast = (item) => records.get(item.type.form, item.q.id)?.history.at(-1)?.ok === false;
+      const mixed = shuffle(picked);
+      const ordered = [...mixed.filter(wrongLast), ...mixed.filter((item) => !wrongLast(item))];
 
       // ただし、さっき出した問題がいきなり続けて出ないように、少し後ろ(3問目)へずらす
-      const recent = state.queue.slice(Math.max(0, state.pos - 2), state.pos); // 直前の2問
+      const recent = state.queue.slice(Math.max(0, state.pos - 2), state.pos).map((item) => item.q.id); // 直前の2問
       recent.forEach((id) => {
-        const at = ordered.indexOf(id);
+        const at = ordered.findIndex((item) => item.q.id === id);
         if (at >= 0 && at < 2 && ordered.length > 2) ordered.splice(2, 0, ...ordered.splice(at, 1));
       });
       state.queue = ordered;
       state.pos = 0;
+    }
+
+    // いまの問題の記録をつけるモード(エンドレスでは、出した形で決まる)
+    function recordMode() {
+      return state.endless ? state.queue[state.pos].type.form : mode;
     }
 
     function endEndless() {
@@ -235,8 +304,16 @@
         ? `エンドレス（${state.endless.label}） ${state.results.length + 1}問目`
         : `${state.pos + 1} / ${state.queue.length}問目`;
       if (el.endlessNow) el.endlessNow.textContent = el.progress.textContent;
-      player.play(state.queue[state.pos]);
-      buddy.onQuestion(player.questions()[state.queue[state.pos]], mode); // おねぇモード：問題が出たよ
+      let q;
+      if (state.endless) {
+        const item = state.queue[state.pos];
+        q = item.q;
+        player.playItem(q, item.type.form); // 4択か、線でつなぐか
+      } else {
+        q = player.questions()[state.queue[state.pos]];
+        player.play(state.queue[state.pos]);
+      }
+      buddy.onQuestion(q, recordMode()); // おねぇモード：問題が出たよ
     }
 
     // 各モードが「答えた」ときに呼ぶ。記録を返すので、モード側で次の復習を表示できる
@@ -244,7 +321,7 @@
     function answered(q, ok, extra = {}) {
       state.results.push({ q, ok, ...extra });
       el.stats.textContent = statsText();
-      return records.add(mode, q.id, ok);
+      return records.add(recordMode(), q.id, ok);
     }
 
     // 答えたあとに出す「次の復習」と「振り返りメモ」の欄
@@ -284,7 +361,7 @@
         const btn = make("button", "chip", label);
         btn.type = "button";
         btn.addEventListener("click", () => {
-          const updated = records.setUnsure(mode, q.id, unsure);
+          const updated = records.setUnsure(recordMode(), q.id, unsure);
           result.unsure = unsure;                       // 結果画面の一覧用
           text.textContent = records.nextText(updated); // 次の復習の日をその場で書き換える
           if (unsure) note.open = true;                 // たまたまなら、理由を書きやすいように開く
@@ -329,7 +406,7 @@
     function showSummary() {
       showOnly("summary");
       if (el.endlessBar) el.endlessBar.hidden = true;
-      el.again.textContent = state.endless ? `もう一度（エンドレス・${state.endless.label}）` : "同じ問題数でもう一度";
+      el.again.textContent = state.endless ? "もう一度（エンドレス）" : "同じ問題数でもう一度";
       el.progress.textContent = "";
       el.stats.textContent = statsText();
 
@@ -487,8 +564,11 @@
       },
       shown() {
         if (!el.play.hidden) player.shown();
+        if (!el.setup.hidden) renderEndlessKinds(); // もう一方のタブでオン・オフを変えていたら、合わせる
       },
       showSetup,
+      startEndless,
+      recordMode,
     };
   }
 

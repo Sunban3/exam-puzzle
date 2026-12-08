@@ -1206,12 +1206,12 @@ body.is-drawing * {
 }
 .endless-title { margin: 0 0 4px; font-weight: 800; }
 .endless-info { margin: 0 auto 12px; max-width: 30em; color: var(--muted); font-size: 0.85rem; }
-.endless-kinds {
+.endless-kinds { max-width: 26rem; margin: 0 auto; }
+.endless-types {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  max-width: 26rem;
-  margin: 0 auto;
+  margin-bottom: 10px;
 }
 .endless-kind {
   display: grid;
@@ -1228,8 +1228,16 @@ body.is-drawing * {
 .endless-kind:hover:not(:disabled) { background: var(--accent-soft); }
 .endless-kind:active:not(:disabled) { transform: scale(0.96); }
 .endless-kind:disabled { opacity: 0.35; cursor: not-allowed; }
-.endless-kind-name { font-weight: 800; }
+.endless-kind-name { font-weight: 800; white-space: nowrap; }
+.endless-kind-state { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; }
 .endless-kind-count { font-size: 0.75rem; color: var(--muted); }
+/* オンの種類は色をぬる(オフは白いまま) */
+.endless-kind[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.endless-kind[aria-pressed="true"]:hover { background: var(--accent); }
+.endless-kind[aria-pressed="true"] .endless-kind-count { color: rgba(255, 255, 255, 0.85); }
+.endless-start { width: 100%; }
+.endless-start:disabled { opacity: 0.45; cursor: not-allowed; }
+.endless-note { margin: 8px 0 0; color: var(--muted); font-size: 0.8rem; }
 /* 解いている間に出す「ここで終わる」の帯 */
 .endless-bar {
   position: sticky;

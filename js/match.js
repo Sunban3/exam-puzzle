@@ -1,5 +1,6 @@
 // 用語あてはめモード(問題を表示して、答え合わせをする役)
 // あてはめ問題は線でつなぎ、計算問題(5問に1回)は4択で出す
+// エンドレスでは、知識問題も4択で出す(どの形で出すかは session.js が決めて playItem で渡す)
 (() => {
   "use strict";
 
@@ -40,9 +41,9 @@
   const memoPad = window.App.sketch.attach(el.memoBox, el.memo);
 
   const state = {
-    kind: "match",      // "match"(線でつなぐ) か "choice"(計算問題の4択)
+    kind: "match",      // "match"(線でつなぐ) か "choice"(4択)
     picked: null,       // 4択のとき、選んだ番号
-    index: 0,
+    q: null,            // いま出している問題
     meaningOrder: [],
     pairs: {},          // { 選択肢の番号: 説明の番号 }
     selectedTerm: null,
@@ -59,13 +60,24 @@
   }
 
   // ----- 問題を表示する -----
+  // 普通の出題：あてはめデータがあれば線でつなぐ、なければ(計算問題)4択
   function play(i) {
     const q = questions[i];
-    const kind = q.match ? "match" : "choice";
+    show(q, q.match ? "match" : "choice");
+  }
+
+  // エンドレス：form("match" か "choice")で出す形を決める
+  // 線でつなぐには用語と説明の組(items)がいるので、なければここで作る
+  function playItem(q, form) {
+    const kind = form === "match" && q.match ? "match" : "choice";
+    show(kind === "match" && !q.items ? { ...q, items: matchItems(q) } : q, kind);
+  }
+
+  function show(q, kind) {
     Object.assign(state, {
       kind,
       picked: null,
-      index: i,
+      q,
       meaningOrder: kind === "match" ? shuffle(q.items.map((_, n) => n)) : [],
       pairs: {},
       selectedTerm: null,
@@ -98,16 +110,17 @@
   }
 
   function showRecord(q) {
-    el.record.textContent = records.questionText(records.get(MODE, q.id));
+    // エンドレスで4択として出したときは、4択の記録を見せる(記録をつける先と同じ)
+    el.record.textContent = records.questionText(records.get(session().recordMode(), q.id));
     window.App.notes.showPast(el.pastNote, q); // 前回の自分のメモ(あれば)
   }
 
   // ----- 画面を作る(状態 → 見た目) -----
   function render() {
-    const q = questions[state.index];
+    const q = state.q;
 
     if (state.kind === "choice") {
-      renderChoices(el.choices, q, { picked: state.picked, onPick: answerChoice, entering: state.entering, confirm: true }); // メモ欄がある問題は、答えるのを2段階に
+      renderChoices(el.choices, q, { picked: state.picked, onPick: answerChoice, entering: state.entering, confirm: Boolean(q.calc) }); // メモ欄がある問題(計算)は、答えるのを2段階に
       state.entering = false;
       return;
     }
@@ -271,12 +284,12 @@
   });
 
   window.addEventListener("resize", () => {
-    if (questions.length && state.kind === "match") drawLines();
+    if (state.q && state.kind === "match") drawLines();
   });
 
   // ----- 答え合わせ -----
   function check() {
-    const q = questions[state.index];
+    const q = state.q;
     state.checked = true;
     render();
 
@@ -317,10 +330,10 @@
     el.next.textContent = session().isLast() ? "結果を見る" : "次の問題";
   }
 
-  // ----- 計算問題(4択)に答える -----
+  // ----- 4択に答える(計算問題と、エンドレスの知識問題) -----
   function answerChoice(i) {
     if (state.picked !== null) return;
-    const q = questions[state.index];
+    const q = state.q;
     state.picked = i;
     render();
 
@@ -338,6 +351,18 @@
     // テクニックを使った解き方
     const tech = window.App.technique.explain(q);
     if (tech) box.append(tech);
+
+    // あてはめデータがある問題は、ほかの選択肢が何の説明なのかも見せる(4択タブと同じ)
+    if (q.match) {
+      const list = make("div", "original");
+      list.append(make("p", "original-title", "選択肢の意味"));
+      (q.items || matchItems(q)).forEach((item, n) => {
+        const row = make("p", "fix");
+        row.append(make("strong", null, `${NUMBERS[n]} ${item.term}`), make("span", null, `：${item.meaning}`));
+        list.append(row);
+      });
+      box.append(list);
+    }
     box.append(session().reviewBox(q, rec));
     box.hidden = false;
     el.next.hidden = false;
@@ -353,6 +378,7 @@
     count: () => questions.filter((q) => q.match).length, // タブに出す数は、あてはめ問題だけ
     calcIsExtra: true, // 計算問題は「5問に1回」がオンのときだけ出す
     play,
+    playItem, // エンドレス用(このモードの画面は、4択も線でつなぐのも出せる)
     refresh() { questions = all.filter(filter.matches); },
     // 非表示から表示に切り替わったら、カードの位置が変わるので線を引き直す
     shown() { if (state.kind === "match") drawLines(); },

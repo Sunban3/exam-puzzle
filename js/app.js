@@ -47,6 +47,12 @@
     else if (!isBattle) sessions[view].shown();
   }
 
+  // エンドレスは、線でつなぐ画面がある「用語あてはめ」タブで解く(4択タブの「はじめる」もここに来る)
+  window.App.openEndless = () => {
+    show("match");
+    sessions.match.startEndless();
+  };
+
   // イベント委任: タブの親に1つだけイベントをつける
   tabs.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-view]");
