@@ -3,7 +3,7 @@
 (() => {
   "use strict";
 
-  const { NUMBERS, make, shuffle, sourceText, renderExtras, renderChoices, matchItems, matchNote, records, filter } = window.App;
+  const { NUMBERS, make, explainBox, shuffle, sourceText, renderExtras, renderChoices, matchItems, matchNote, records, filter } = window.App;
   const MODE = "match";
   const SVG_NS = "http://www.w3.org/2000/svg";
   const session = () => window.App.sessions[MODE]; // 流れの管理役(app.js で作られる)
@@ -306,7 +306,10 @@
       make("p", null, q.stem),
       make("p", "original-answer", `${NUMBERS[q.answer]} ${q.items[q.answer].term}`)
     );
-    box.append(ans, session().reviewBox(q, rec)); // 振り返りメモは最後
+    const exp = explainBox(q); // 解説(あれば)
+    if (exp) box.append(ans, exp);
+    else box.append(ans);
+    box.append(session().reviewBox(q, rec)); // 振り返りメモは最後
 
     box.hidden = false;
     el.check.hidden = true;
@@ -328,14 +331,14 @@
     const box = el.result;
     box.replaceChildren();
     box.classList.toggle("perfect", ok);
-    box.append(
-      make("p", "score", ok ? "正解！" : `不正解… 正解は ${NUMBERS[q.answer]}`),
-      session().reviewBox(q, rec)
-    );
+    box.append(make("p", "score", ok ? "正解！" : `不正解… 正解は ${NUMBERS[q.answer]}`));
+    const exp = explainBox(q); // 解説(あれば)
+    if (exp) box.append(exp);
 
     // テクニックを使った解き方
     const tech = window.App.technique.explain(q);
     if (tech) box.append(tech);
+    box.append(session().reviewBox(q, rec));
     box.hidden = false;
     el.next.hidden = false;
     el.next.textContent = session().isLast() ? "結果を見る" : "次の問題";

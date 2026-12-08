@@ -1588,3 +1588,7 @@ body.buddy-on { padding-bottom: 96px; }
 .note-memo { margin-top: 8px; }
 .note-memo .note-text { width: 100%; }
 .sketch-view { display: block; max-width: 100%; height: auto; margin-top: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+
+/* ===== 問題の解説 ===== */
+.explain { border-left: 4px solid var(--accent); padding-left: 10px; }
+.explain-text { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.7; }

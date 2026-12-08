@@ -655,6 +655,9 @@
     // 正解の選択肢の文章(選択肢が図のときは番号だけ)
     const text = q.choiceImages ? "（図の選択肢）" : show.choices[show.answer];
     nodes.push(make("p", "battle-answer", `正解：${NUMBERS[show.answer]} ${text}`));
+    // 解説(あれば)。用語あてはめの形で出したときは、もとの4択の番号とずれるので出さない
+    const exp = kind === "match" ? null : window.App.explainBox(q);
+    if (exp) nodes.push(exp);
 
     // 選択肢がそれぞれ何なのか(用語あてはめのデータがある問題)
     if (q.match) {

@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const { NUMBERS, make, sourceText, renderExtras, renderChoices, matchItems, records, filter } = window.App;
+  const { NUMBERS, make, explainBox, sourceText, renderExtras, renderChoices, matchItems, records, filter } = window.App;
   const MODE = "choice";
   const session = () => window.App.sessions[MODE]; // 流れの管理役(app.js で作られる)
 
@@ -81,10 +81,11 @@
     const box = el.result;
     box.replaceChildren();
     box.classList.toggle("perfect", ok);
-    box.append(
-      make("p", "score", ok ? "正解！" : `不正解… 正解は ${NUMBERS[q.answer]}`),
-      session().reviewBox(q, rec)
-    );
+    box.append(make("p", "score", ok ? "正解！" : `不正解… 正解は ${NUMBERS[q.answer]}`));
+
+    // 解説(あれば)
+    const exp = explainBox(q);
+    if (exp) box.append(exp);
 
     // 計算問題なら、テクニックを使った解き方
     const tech = window.App.technique.explain(q);
@@ -102,6 +103,7 @@
       box.append(list);
     }
 
+    box.append(session().reviewBox(q, rec)); // 振り返りメモは最後(答えを確かめてから書けるように)
     box.hidden = false;
     el.next.hidden = false;
     el.next.textContent = session().isLast() ? "結果を見る" : "次の問題";

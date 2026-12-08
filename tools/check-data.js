@@ -12,6 +12,7 @@ for (const year of ["r05", "r06", "r07", "r08", "r01a", "h31s", "h30s", "h30a", 
 require(path.join(__dirname, "..", "data", "fe-b.js"));
 require(path.join(__dirname, "..", "data", "fe-b-sample.js"));
 require(path.join(__dirname, "..", "data", "techniques.js"));
+require(path.join(__dirname, "..", "data", "explanations.js"));
 const questions = window.QUESTIONS;
 
 // IPAの解答例(公開問題は問1〜問20、午前は問1〜問80)。ア=0, イ=1, ウ=2, エ=3
@@ -129,6 +130,17 @@ console.log(`テクニック ${Object.keys(TECH).length}種類`);
 
 const matchCount = questions.filter((q) => q.match).length;
 const calcCount = questions.filter((q) => q.calc).length;
+// ===== 解説 =====
+// 問題の id と合っているか(打ち間違いで、どの問題にも出ない解説を防ぐ)・長すぎないか
+const EXP = window.EXPLANATIONS || {};
+const qIds = new Set(questions.map((q) => q.id));
+Object.entries(EXP).forEach(([id, text]) => {
+  if (!qIds.has(id)) errors.push(`解説 ${id}: その id の問題がない`);
+  if (typeof text !== "string" || !text.trim()) errors.push(`解説 ${id}: 文章が空`);
+  else if (text.length > 600) errors.push(`解説 ${id}: 長すぎる (${text.length}文字)`);
+});
+console.log(`解説 ${Object.keys(EXP).length} / ${questions.length}問`);
+
 console.log(`全${questions.length}問(あてはめ ${matchCount}問・計算 ${calcCount}問)`);
 if (errors.length) {
   console.log(`エラー ${errors.length}件`);

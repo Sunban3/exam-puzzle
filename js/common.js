@@ -49,6 +49,15 @@ window.App = window.App || {};
   }
 
   // 表・プログラム・図の説明など、問題文の下につく「おまけ」を作る
+  // 問題の解説(data/explanations.js)。なければ null
+  function explainBox(q) {
+    const text = (window.EXPLANATIONS || {})[q.id];
+    if (typeof text !== "string" || !text) return null;
+    const box = make("div", "original explain");
+    box.append(make("p", "original-title", "解説"), make("p", "explain-text", text));
+    return box;
+  }
+
   // 画像を1枚出す。src と alt は属性に入れるだけ(HTMLとして読まないので安全)
   // width は表示する幅(px)。画面が狭いときは CSS で縮む
   // zoomable なら、押すと大きく表示する(スマホで細かい図を読むため。横にはみ出した分はスクロール)
@@ -217,5 +226,5 @@ window.App = window.App || {};
     },
   };
 
-  Object.assign(window.App, { NUMBERS, make, shuffle, sourceText, renderExtras, renderChoices, matchItems, matchNote, storage });
+  Object.assign(window.App, { NUMBERS, make, explainBox, shuffle, sourceText, renderExtras, renderChoices, matchItems, matchNote, storage });
 })();
