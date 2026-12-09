@@ -226,5 +226,49 @@ window.App = window.App || {};
     },
   };
 
-  Object.assign(window.App, { NUMBERS, make, explainBox, shuffle, sourceText, renderExtras, renderChoices, matchItems, matchNote, storage });
+  // 4択のメモ欄の出し方
+  //   計算問題 … 最初から開いておく(見出しは「計算メモ」)
+  //   それ以外 … 「✎ メモを書く」ボタンで開く(いつも開いていると、選択肢が下に押し出されるため)
+  // onToggle … 開け閉めしたときに呼ぶ。メモを開いている間は、答えを「選ぶ → 決定」の2段階にするため
+  const PLAIN_MEMO_PLACEHOLDER = "例）ハブは物理層、スイッチはデータリンク層。だから答えは …";
+  function memoFold(memoBox, textarea, onToggle) {
+    const title = memoBox.querySelector(".memo-title");
+    const calcPlaceholder = textarea.placeholder; // HTML に書いてある計算用の例を覚えておく
+    const btn = make("button", "memo-open");
+    btn.type = "button";
+    memoBox.before(btn);
+    const state = { calc: false, open: false, off: true };
+
+    function paint() {
+      memoBox.hidden = state.off || !state.open;
+      btn.hidden = state.off || state.calc; // 計算問題は開きっぱなしなので、ボタンはいらない
+      btn.setAttribute("aria-expanded", String(state.open));
+      btn.textContent = state.open ? "✎ メモを閉じる" : "✎ メモを書く";
+    }
+    btn.addEventListener("click", () => {
+      state.open = !state.open;
+      paint();
+      onToggle();
+    });
+    paint(); // 問題を出すまでは、ボタンもメモ欄も隠しておく
+
+    return {
+      // 新しい問題を出すとき(計算なら開く、それ以外は閉じた状態から)
+      set(q) {
+        Object.assign(state, { calc: Boolean(q.calc), open: Boolean(q.calc), off: false });
+        title.textContent = state.calc ? "計算メモ" : "メモ";
+        textarea.placeholder = state.calc ? calcPlaceholder : PLAIN_MEMO_PLACEHOLDER;
+        textarea.setAttribute("aria-label", title.textContent);
+        paint();
+      },
+      // メモ欄を使わない問題(線でつなぐ問題)
+      hide() {
+        state.off = true;
+        paint();
+      },
+      isOpen: () => !state.off && state.open,
+    };
+  }
+
+  Object.assign(window.App, { NUMBERS, make, explainBox, shuffle, sourceText, renderExtras, renderChoices, matchItems, matchNote, storage, memoFold });
 })();

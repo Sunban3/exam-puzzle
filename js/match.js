@@ -4,7 +4,7 @@
 (() => {
   "use strict";
 
-  const { NUMBERS, make, explainBox, shuffle, sourceText, renderExtras, renderChoices, matchItems, matchNote, records, filter } = window.App;
+  const { NUMBERS, make, explainBox, shuffle, sourceText, renderExtras, renderChoices, matchItems, matchNote, records, filter, memoFold } = window.App;
   const MODE = "match";
   const SVG_NS = "http://www.w3.org/2000/svg";
   const session = () => window.App.sessions[MODE]; // 流れの管理役(app.js で作られる)
@@ -39,6 +39,10 @@
 
   // メモ欄に「文字／手書き」の切り替えをつける(sketch.js)
   const memoPad = window.App.sketch.attach(el.memoBox, el.memo);
+  // メモ欄の開け閉め(4択のときだけ使う)。開け閉めしたら、答え方(1回／2段階)を変えるので描き直す
+  const memo = memoFold(el.memoBox, el.memo, () => {
+    if (state.kind === "choice" && state.picked === null) render();
+  });
 
   const state = {
     kind: "match",      // "match"(線でつなぐ) か "choice"(4択)
@@ -88,7 +92,8 @@
 
     el.tag.textContent = q.tag;
     el.calcBadge.hidden = !q.calc;
-    el.memoBox.hidden = !q.calc; // メモ欄は計算問題のときだけ
+    if (kind === "choice") memo.set(q); // 4択：計算問題は開いて、それ以外は閉じた状態で出す
+    else memo.hide();                   // 線でつなぐ問題：ボードが狭くなるので、メモ欄は出さない
     memoPad.clear();             // 問題ごとに白紙から(文字も手書きも)
     window.App.technique.showHint(el.techHint, q); // 計算問題のテクニックのヒント(あれば)
     el.stem.textContent = q.stem;
@@ -120,7 +125,8 @@
     const q = state.q;
 
     if (state.kind === "choice") {
-      renderChoices(el.choices, q, { picked: state.picked, onPick: answerChoice, entering: state.entering, confirm: Boolean(q.calc) }); // メモ欄がある問題(計算)は、答えるのを2段階に
+      // メモ欄を開いている問題は、答えるのを2段階に(書いている途中で選択肢に手が当たっても決まらないように)
+      renderChoices(el.choices, q, { picked: state.picked, onPick: answerChoice, entering: state.entering, confirm: memo.isOpen() });
       state.entering = false;
       return;
     }
