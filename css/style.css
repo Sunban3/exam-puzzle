@@ -1249,6 +1249,7 @@ body.is-drawing * {
 .recommend-item.weak { border-left-color: var(--ng); }
 .recommend-item.unsure { border-left-color: #e0a100; }
 .recommend-item.kamokuB { border-left-color: var(--ok); }
+.recommend-item.battle { border-left-color: var(--battle); }
 .recommend-text { flex: 1; min-width: 0; }
 .recommend-item-title { margin: 0; font-weight: 700; }
 .recommend-item-detail { margin: 2px 0 0; color: var(--muted); font-size: 0.8rem; }
@@ -1272,6 +1273,29 @@ body.is-drawing * {
   .recommend-text { flex-basis: 100%; }
   .recommend-item .recommend-go { margin-left: auto; }
 }
+
+/* ===== おすすめバトル(バトルタブの上) ===== */
+:root { --battle: #7c5cff; --battle-text: #5b3fd6; --battle-soft: #f1edff; }
+@media (prefers-color-scheme: dark) {
+  :root { --battle: #a58cff; --battle-text: #c3b2ff; --battle-soft: #2a2450; }
+}
+.battle-picks { display: grid; gap: 6px; margin: 4px 0 14px; }
+.battle-pick {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 2px solid var(--battle);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.battle-pick:hover { background: var(--battle-soft); }
+.battle-pick:active { transform: scale(0.98); }
+.battle-pick-title { font-weight: 800; color: var(--battle-text); }
+.battle-pick-detail { font-size: 0.8rem; color: var(--muted); }
 
 /* ===== エンドレス ===== */
 .endless {

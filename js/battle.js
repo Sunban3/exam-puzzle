@@ -245,7 +245,10 @@
     if (saved.mode === "stage") return state.openWorld ? renderWorld(state.openWorld) : renderWorlds();
     const p = pools();
     const box = make("section", "battle-setup");
-    box.append(make("h2", "battle-title", "バトル"), modeChips(), make("p", "battle-lead", "フリーバトル：好きな問題で、強さを選んで戦う。正解すると攻撃、間違える・時間切れだと反撃される。連続正解でダメージが上がるよ。"));
+    box.append(make("h2", "battle-title", "バトル"), modeChips());
+    const picks = pickBox();
+    if (picks) box.append(picks);
+    box.append(make("p", "battle-lead", "フリーバトル：好きな問題で、強さを選んで戦う。正解すると攻撃、間違える・時間切れだと反撃される。連続正解でダメージが上がるよ。"));
 
     box.append(make("p", "battle-label", "問題"));
     box.append(chips(SOURCES, state.source, (k) => {
@@ -281,10 +284,29 @@
   const stages = window.App.stages;
   const starText = (n) => "★".repeat(n) + "☆".repeat(3 - n);
 
+  // 「おすすめバトル」(いまのおすすめ と同じ選び方。recommend.js)。上から2つまで
+  function pickBox() {
+    const picks = window.App.recommend?.battlePicks().slice(0, 2) || [];
+    if (!picks.length) return null;
+    const box = make("div", "battle-picks");
+    box.append(make("p", "battle-label", "おすすめバトル"));
+    picks.forEach((p) => {
+      const b = make("button", "battle-pick");
+      b.type = "button";
+      b.append(make("span", "battle-pick-title", p.title), make("span", "battle-pick-detail", p.detail));
+      b.addEventListener("click", p.run);
+      box.append(b);
+    });
+    return box;
+  }
+
   function renderWorlds() {
     state.openWorld = null;
     const box = make("section", "battle-setup");
-    box.append(make("h2", "battle-title", "バトル"), modeChips(),
+    box.append(make("h2", "battle-title", "バトル"), modeChips());
+    const picks = pickBox();
+    if (picks) box.append(picks);
+    box.append(
       make("p", "battle-lead", "ジャンルごとのステージを順番に攻略しよう。間違えた問題は最後にもう一度出るので、正解し直すまで敵は倒れない。"),
       make("p", "battle-note", "★1 クリア　★2 ノーダメージ　★3 「むずかしい」以上でクリア。章のボスに挑むには★が必要。"));
     const list = make("div", "world-list");
@@ -811,5 +833,35 @@
 
   renderSetup();
   // peek … 今の状態を見る(動作確認・デバッグ用。画面からは使わない)
-  window.App.battle = { shown, hidden, LEVELS, peek: () => ({ phase: state.phase, answer: state.cur?.show.answer, kind: state.cur?.kind, enemyHp: state.enemyHp, hp: state.hp, combo: state.combo, queue: state.stage?.queue.length, damaged: state.damaged }) };
+  // ===== おすすめバトル用の入口(recommend.js から呼ぶ) =====
+  // ステージを id で始める。戦っている途中なら、じゃまをしないで何もしない(false を返す)
+  function startStageById(id) {
+    if (state.phase === "fight") return false;
+    for (const w of stages.worlds) {
+      for (const ch of w.chapters) {
+        const st = [...ch.stages, ch.boss].find((s) => s.id === id);
+        if (!st || !stages.status(w, ch, st).open) continue;
+        state.openWorld = w.key; // 終わったあとの「ステージ一覧」で、このワールドに戻れるように
+        startStage(w, ch, st);
+        return true;
+      }
+    }
+    return false;
+  }
+  // フリーバトルを、決めた難易度で始める(問題の種類は、いま選んでいるもの)
+  function startFree(level) {
+    if (state.phase === "fight" || !LEVELS[level] || (level === "oni" && !saved.oniOpen)) return false;
+    state.level = level;
+    saved.level = level;
+    save();
+    startBattle();
+    return true;
+  }
+
+  window.App.battle = {
+    startStageById, startFree,
+    best: () => saved.best,       // フリーバトルの自己ベスト { "hard:mix": { ms, combo } }
+    oniOpen: () => saved.oniOpen,
+    fighting: () => state.phase === "fight",
+    shown, hidden, LEVELS, peek: () => ({ phase: state.phase, answer: state.cur?.show.answer, kind: state.cur?.kind, enemyHp: state.enemyHp, hp: state.hp, combo: state.combo, queue: state.stage?.queue.length, damaged: state.damaged }) };
 })();

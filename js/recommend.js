@@ -54,7 +54,8 @@
   }
 
   // ===== 2. 苦手ジャンル(4択とあてはめの記録を合わせて、正解率がいちばん低いもの) =====
-  function weakCard() {
+  // 見つからなければ null。{ tag, attempts, correct, rate }
+  function weakestTag() {
     const qs = amQuestions();
     const byTag = new Map(); // tag → { attempts, correct }
     qs.forEach((q) => {
@@ -71,7 +72,12 @@
       .filter((t) => t.attempts >= WEAK_MIN)
       .map((t) => ({ ...t, rate: t.correct / t.attempts }))
       .sort((a, b) => a.rate - b.rate)[0];
-    if (!weakest || weakest.rate >= WEAK_RATE) return null;
+    return weakest && weakest.rate < WEAK_RATE ? weakest : null;
+  }
+
+  function weakCard() {
+    const weakest = weakestTag();
+    if (!weakest) return null;
     const name = weakest.tag.split("：").pop();
     return {
       kind: "weak",
@@ -117,6 +123,99 @@
     };
   }
 
+  // ===== おすすめバトル =====
+  // ステージの★と、フリーバトルの勝ち負けから選ぶ。上から順に強いおすすめ
+  //   1. ボスに挑める  2. ボスまで★が足りない(★の少ないステージを取り直す)
+  //   3. 苦手ジャンルのワールドの次のステージ  4. まだ手つかずのワールド  5. フリーバトルの次の難易度
+  const LEVEL_ORDER = ["easy", "normal", "hard", "oni"];
+
+  function battlePicks() {
+    const st = window.App.stages;
+    const battle = window.App.battle;
+    if (!st || !battle) return [];
+    const picks = [];
+    const used = new Set(); // 同じステージを2回すすめない
+    const stageRun = (id) => () => go("battle", () => battle.startStageById(id));
+    const push = (p) => {
+      if (p.id && used.has(p.id)) return;
+      if (p.id) used.add(p.id);
+      picks.push({ kind: "battle", ...p });
+    };
+    const flat = (w) => w.chapters.flatMap((ch) => [...ch.stages, ch.boss].map((s) => ({ ch, s })));
+    // まだクリアしていない、いちばん手前の挑戦できるステージ
+    const nextOpen = (w) => flat(w).find(({ ch, s }) => !st.starsOf(s.id) && st.status(w, ch, s).open);
+
+    // 1・2. ボス
+    st.worlds.forEach((w) => {
+      w.chapters.forEach((ch) => {
+        if (st.starsOf(ch.boss.id)) return; // もう倒した
+        if (st.status(w, ch, ch.boss).open) {
+          push({
+            id: ch.boss.id, order: 1,
+            title: `${w.name} ${ch.boss.label}に挑めるよ！`,
+            detail: `${Math.min(st.BOSS_SIZE, ch.boss.items.length)}問の大ボス。倒すと次の章が開く`,
+            button: "ボスに挑む", run: stageRun(ch.boss.id),
+          });
+          return;
+        }
+        if (ch.stages.some((s) => !st.starsOf(s.id))) return; // まだクリアしていないステージがある
+        const short = st.bossNeed(ch) - st.chapterStars(ch);
+        const low = ch.stages.slice().sort((a, b) => st.starsOf(a.id) - st.starsOf(b.id))[0];
+        const n = st.starsOf(low.id);
+        push({
+          id: low.id, order: 2,
+          title: `${w.name} ${ch.boss.label}まで ★あと${short}個`,
+          detail: `★${n}の ${low.label} を取り直そう（${n < 2 ? "ノーダメージで★2" : "「むずかしい」で★3"}）`,
+          button: `${low.label}に挑む`, run: stageRun(low.id),
+        });
+      });
+    });
+
+    // 3. 苦手ジャンルのワールド(まとめられたジャンルもあるので、問題のジャンルで探す)
+    const weak = weakestTag();
+    if (weak) {
+      const w = st.worlds.find((x) => x.chapters.some((ch) => ch.stages.some((s) => s.items.some((it) => it.q.tag === weak.tag))));
+      const next = w && nextOpen(w);
+      if (next) {
+        push({
+          id: next.s.id, order: 3,
+          title: `苦手な${w.name}、次は ${next.s.label}`,
+          detail: "バトルで苦手つぶし。間違えた問題は、正解し直すまで敵が倒れない",
+          button: `${next.s.label}に挑む`, run: stageRun(next.s.id),
+        });
+      }
+    }
+
+    // 4. まだ手つかずのワールド(シラバスの順で、いちばん手前)
+    const fresh = st.worlds.find((w) => st.worldStars(w).have === 0);
+    if (fresh) {
+      const first = fresh.chapters[0].stages[0];
+      push({
+        id: first.id, order: 4,
+        title: `${fresh.name}のワールドはまだ手つかず`,
+        detail: `${first.label} からどう？ 1ステージ ${first.items.length}問`,
+        button: `${first.label}に挑む`, run: stageRun(first.id),
+      });
+    }
+
+    // 5. フリーバトル：勝ったことのある、いちばん上の難易度の次
+    const best = battle.best();
+    const won = LEVEL_ORDER.filter((l) => Object.keys(best).some((k) => k.startsWith(`${l}:`)));
+    const top = won.length ? LEVEL_ORDER.indexOf(won[won.length - 1]) : -1;
+    const next = LEVEL_ORDER[top + 1];
+    if (top >= 0 && next && (next !== "oni" || battle.oniOpen())) {
+      push({
+        order: 5,
+        title: `フリーバトル：「${battle.LEVELS[LEVEL_ORDER[top]].name}」に勝ったね`,
+        detail: `次は「${battle.LEVELS[next].name}」に挑戦！`,
+        button: `${battle.LEVELS[next].name}で戦う`,
+        run: () => go("battle", () => battle.startFree(next)),
+      });
+    }
+
+    return picks.sort((a, b) => a.order - b.order);
+  }
+
   // ===== 試験までのペース(いつも出す1行) =====
   function pace() {
     const now = new Date();
@@ -154,7 +253,10 @@
 
   // ===== 画面に出す =====
   function render(root) {
+    // 勉強のおすすめ(3つまで)のあとに、バトルのおすすめを1つ(気分転換・負けず嫌いスイッチ用)
     const cards = [reviewCard(), weakCard(), unsureCard(), kamokuBCard()].filter(Boolean).slice(0, MAX_CARDS);
+    const fight = battlePicks()[0];
+    if (fight) cards.push(fight);
     const p = pace();
 
     const head = make("p", "recommend-title", "いまのおすすめ");
@@ -180,5 +282,5 @@
     root.replaceChildren(...nodes);
   }
 
-  window.App.recommend = { render };
+  window.App.recommend = { render, battlePicks };
 })();
