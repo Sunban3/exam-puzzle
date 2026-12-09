@@ -1214,6 +1214,65 @@ body.is-drawing * {
 /* 選択肢を隠したときは、決定ボタンも一緒に隠す(用語あてはめの、あてはめ問題のとき) */
 .choices[hidden] + .choice-confirm { display: none; }
 
+/* ===== いまのおすすめ ===== */
+.recommend {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 2px solid var(--accent-soft);
+  border-radius: 12px;
+}
+.recommend-title { margin: 0 0 8px; font-weight: 800; }
+.recommend-pace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.recommend-days { margin: 0; font-weight: 800; color: var(--accent); }
+.recommend-pace-text { margin: 0; flex: 1 1 16em; font-size: 0.85rem; }
+.recommend-filtered { margin: 0; color: var(--muted); font-size: 0.75rem; }
+.recommend-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.recommend-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+}
+.recommend-item.weak { border-left-color: var(--ng); }
+.recommend-item.unsure { border-left-color: #e0a100; }
+.recommend-item.kamokuB { border-left-color: var(--ok); }
+.recommend-text { flex: 1; min-width: 0; }
+.recommend-item-title { margin: 0; font-weight: 700; }
+.recommend-item-detail { margin: 2px 0 0; color: var(--muted); font-size: 0.8rem; }
+.recommend-go {
+  flex: none;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.recommend-go:active { transform: scale(0.96); }
+.recommend-done { margin: 0; color: var(--ok); font-weight: 700; }
+/* スマホ：ボタンを下の行に回して、文字が細切れにならないように */
+@media (max-width: 480px) {
+  .recommend-item { flex-wrap: wrap; }
+  .recommend-text { flex-basis: 100%; }
+  .recommend-item .recommend-go { margin-left: auto; }
+}
+
 /* ===== エンドレス ===== */
 .endless {
   margin-top: 24px;

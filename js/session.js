@@ -120,6 +120,7 @@
       el.play.hidden = name !== "play";
       el.summary.hidden = name !== "summary";
       if (name !== "play") buddy.stopIdle(); // 問題を解いていない間は、「考えてる？」と話しかけない
+      window.dispatchEvent(new Event("exam-puzzle:screen")); // 「いまのおすすめ」を出すか決め直す(app.js)
     }
 
     // ===== 設定画面 =====
@@ -222,6 +223,23 @@
       state.pos = 0;
       state.results = [];
       if (!state.queue.length) return;
+      showOnly("play");
+      playCurrent();
+    }
+
+    // 選んだ問題だけで始める(いまのおすすめ用)
+    // pick … 出したい問題か(q → true/false)。その中から、普通のときと同じ選び方で n問
+    function beginPicked(pick, n) {
+      setEndless(null);
+      const all = player.questions();
+      const pool = [];
+      all.forEach((q, i) => {
+        if (pick(q)) pool.push(i);
+      });
+      state.queue = records.plan(mode, pool.map((i) => all[i]), Math.min(n, pool.length)).map((k) => pool[k]);
+      state.pos = 0;
+      state.results = [];
+      if (!state.queue.length) return showSetup();
       showOnly("play");
       playCurrent();
     }
@@ -569,6 +587,14 @@
       showSetup,
       startEndless,
       recordMode,
+      // いまのおすすめ用
+      questions: () => player.questions(),
+      queueNow: () => records.queue(mode, player.questions()), // 今日の復習・新しい問題の数
+      begin() { // 設定画面の「はじめる」と同じ
+        setEndless(null);
+        start();
+      },
+      beginPicked,
     };
   }
 

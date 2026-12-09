@@ -45,7 +45,20 @@
     else window.App.battle.hidden(); // バトルの途中で別のタブに行ったら、制限時間を止める
     if (isAnalysis) window.App.analysis.render(); // 開くたびに最新の記録で描き直す
     else if (!isBattle) sessions[view].shown();
+    updateRecommend();
   }
+
+  // ===== いまのおすすめ =====
+  // 問題を解くタブ(用語あてはめ・4択・科目B)の設定画面にいるときだけ出す(解いている間はじゃまなので隠す)
+  const recommendBox = document.getElementById("recommend");
+  function updateRecommend() {
+    const setup = prefixes[current] && document.getElementById(`${prefixes[current]}-setup`);
+    recommendBox.hidden = !setup || setup.hidden;
+    if (!recommendBox.hidden) window.App.recommend.render(recommendBox); // 開くたびに最新の記録で選び直す
+  }
+  window.addEventListener("exam-puzzle:screen", () => updateRecommend());
+  window.addEventListener("exam-puzzle:synced", () => updateRecommend());
+  window.App.showView = (view) => show(view);
 
   // エンドレスは、線でつなぐ画面がある「用語あてはめ」タブで解く(4択タブの「はじめる」もここに来る)
   window.App.openEndless = () => {
