@@ -16,24 +16,27 @@
   --c4: #0f9fa8;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14161b;
-    --surface: #1e222a;
-    --text: #e8eaee;
-    --muted: #9aa1ad;
-    --border: #343a46;
-    --accent: #7b9bff;
-    --accent-soft: #263257;
-    --ok: #4cc488;
-    --ok-soft: #173a29;
-    --ng: #ff7a7a;
-    --ng-soft: #432222;
-    --c1: #7b9bff;
-    --c2: #ffaa4d;
-    --c3: #c58cf5;
-    --c4: #4fd3db;
-  }
+/* ダークモード：<html data-theme="dark"> のとき
+   自動・ライト・ダークの切り替えは js/theme.js。「自動」のときも、端末の設定を見て data-theme を dark か light にする
+   (色の指定を1か所にまとめるため、CSS では端末の設定を直接見ない) */
+:root { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark; /* スクロールバーや入力欄も暗くする */
+  --bg: #14161b;
+  --surface: #1e222a;
+  --text: #e8eaee;
+  --muted: #9aa1ad;
+  --border: #343a46;
+  --accent: #7b9bff;
+  --accent-soft: #263257;
+  --ok: #4cc488;
+  --ok-soft: #173a29;
+  --ng: #ff7a7a;
+  --ng-soft: #432222;
+  --c1: #7b9bff;
+  --c2: #ffaa4d;
+  --c3: #c58cf5;
+  --c4: #4fd3db;
 }
 
 * { box-sizing: border-box; }
@@ -1276,9 +1279,7 @@ body.is-drawing * {
 
 /* ===== おすすめバトル(バトルタブの上) ===== */
 :root { --battle: #7c5cff; --battle-text: #5b3fd6; --battle-soft: #f1edff; }
-@media (prefers-color-scheme: dark) {
-  :root { --battle: #a58cff; --battle-text: #c3b2ff; --battle-soft: #2a2450; }
-}
+:root[data-theme="dark"] { --battle: #a58cff; --battle-text: #c3b2ff; --battle-soft: #2a2450; }
 .battle-picks { display: grid; gap: 6px; margin: 4px 0 14px; }
 .battle-pick {
   display: grid;
@@ -1459,12 +1460,10 @@ body.is-drawing * {
   --buddy-border: #f3b7c7;
   --buddy-name: #d0567a;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --buddy-bubble: #3a2630;
-    --buddy-border: #7a4458;
-    --buddy-name: #ff9ab8;
-  }
+:root[data-theme="dark"] {
+  --buddy-bubble: #3a2630;
+  --buddy-border: #7a4458;
+  --buddy-name: #ff9ab8;
 }
 .buddy-toggle {
   padding: 2px 10px;
@@ -1477,6 +1476,21 @@ body.is-drawing * {
   cursor: pointer;
 }
 .buddy-toggle[aria-pressed="true"] { background: var(--buddy-bubble); color: var(--buddy-name); font-weight: 700; }
+
+/* テーマの切り替えボタン(おねぇモードの隣) */
+.theme-toggle {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+/* 切り替えた瞬間だけ、色をふわっと変える(開いたときは変えない) */
+:root.theme-fade, :root.theme-fade * { transition: background-color 0.25s, color 0.25s, border-color 0.25s !important; }
 
 .buddy { display: flex; align-items: flex-end; gap: 10px; margin: 4px 0 6px; }
 .buddy-avatar { flex: none; width: 58px; height: 58px; }

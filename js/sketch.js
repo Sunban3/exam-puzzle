@@ -298,7 +298,7 @@
       if (draw) requestAnimationFrame(resize); // 表示されてから大きさを測る
     }
 
-    const pad = { show, load, clear: () => { clear(); textarea.value = ""; } };
+    const pad = { show, load, redraw, clear: () => { clear(); textarea.value = ""; } };
     pads.push(pad);
     show();
     return pad;
@@ -383,6 +383,9 @@
     storage.set(MODE_KEY, mode);
     pads.forEach((p) => p.show());
   }
+
+  // テーマ(ライト・ダーク)が変わったら、線の色を読み直して描き直す(黒い線が暗い背景で見えなくならないように)
+  window.addEventListener("exam-puzzle:theme", () => pads.forEach((p) => p.redraw()));
 
   window.App.sketch = { attach, isPalm, view, validInk };
 })();
