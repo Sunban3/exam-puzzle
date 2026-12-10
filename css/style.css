@@ -1331,6 +1331,31 @@ body.is-drawing * {
 .term-btn:active { transform: scale(0.96); }
 .term-judge[hidden] { display: none; }
 .term-keys { margin: 10px 0 0; color: var(--muted); font-size: 0.7rem; }
+.term-mode-note { margin: -4px auto 12px; max-width: 30em; color: var(--muted); font-size: 0.8rem; }
+
+/* 打ち込みモード */
+.term-type { display: flex; gap: 8px; }
+.term-type[hidden] { display: none; }
+.term-type input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.term-type input:focus { outline: none; border-color: var(--accent); }
+.term-type button { flex: none; white-space: nowrap; }
+.term-typed-text { margin: 0 0 6px; padding: 6px 10px; border-radius: 8px; background: var(--bg); white-space: pre-wrap; }
+.term-kw-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.term-kw { padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; }
+.term-kw.hit { background: var(--ok-soft); color: var(--ok); }
+.term-kw.miss { background: var(--ng-soft); color: var(--ng); }
+.term-undo.ok { border-color: var(--ok); color: var(--ok); }
+.term-undo.ok:hover { background: var(--ok-soft); }
 @media (hover: none) { .term-keys { display: none; } } /* スマホにはキーボードがないので出さない */
 
 .term-back {

@@ -376,6 +376,17 @@
       state.queue.splice(Math.min(state.pos + 1 + gap, state.queue.length), 0, item);
     }
 
+    // again で入れた「もう一度」を取り消す(用語カードの「わかってた」)
+    function cancelAgain() {
+      const item = state.queue[state.pos];
+      const same = (x) => (state.endless ? x.q.id === item.q.id : x === item);
+      const at = state.queue.findIndex((x, i) => i > state.pos && same(x));
+      if (at < 0) return;
+      state.queue.splice(at, 1);
+      const key = state.endless ? item.q.id : item;
+      if (state.retries?.get(key)) state.retries.set(key, state.retries.get(key) - 1);
+    }
+
     // 最後に答えた結果を直す(用語カードの「やっぱりわからなかった」)
     function revise(ok) {
       const result = state.results[state.results.length - 1];
@@ -631,6 +642,7 @@
       startEndless,
       recordMode,
       again,
+      cancelAgain,
       revise,
       // いまのおすすめ用
       questions: () => player.questions(),

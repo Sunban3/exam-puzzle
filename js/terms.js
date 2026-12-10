@@ -8,6 +8,9 @@
   const MODE = "term";
   const session = () => window.App.sessions[MODE]; // 流れの管理役(app.js で作られる)
   const DIR_KEY = "exam-puzzle:term-dir";           // 向き："term"(用語 → 意味) か "meaning"(意味 → 用語)
+  const INPUT_KEY = "exam-puzzle:term-input";       // 答え方："button"(わかる／わからない) か "type"(打ち込み)
+  // 打ち込みはキーボードのある PC だけ(マウスなどで「ホバーできる」端末)。スマホ・タブレットではボタンだけ
+  const canType = !window.matchMedia || !window.matchMedia("(hover: none)").matches;
   const AGAIN_GAP = 3;     // 「わからない」を押した用語を、何枚あとにもう一度出すか
   const RELATED_MAX = 6;   // 関連用語を何個まで出すか
   const SOURCE_MAX = 3;    // 出た過去問を何問まで出すか
@@ -39,7 +42,39 @@
   }
   const all = build();
   const byTerm = new Map(all.map((c) => [c.term, c]));
-  let cards = all.filter(filter.matches); // ジャンルで絞り込んだカード
+
+  // ===== 打ち込みモード =====
+  const typing = () => canType && storage.get(INPUT_KEY) === "type";
+  const keywordsOf = (card) => (window.TERM_KEYWORDS || {})[card.term] || null;
+
+  // 照らし合わせる前に、書き方の違いをそろえる
+  //   全角・半角(NFKC)、大文字・小文字、カタカナ → ひらがな、空白や句読点・かっこは消す
+  function normalize(text) {
+    return String(text)
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+      .replace(/[\s、。・,，．「」『』（）()【】\[\]:：!！?？"'`]/g, "");
+  }
+
+  // 打った文に、キーワードのグループがいくつ入っているか。半分以上(切り上げ)なら「わかる」
+  function grade(card, text) {
+    const t = normalize(text);
+    const groups = keywordsOf(card).map((words) => ({
+      word: words[0],
+      hit: t !== "" && words.some((w) => {
+        const k = normalize(w);
+        return k !== "" && t.includes(k);
+      }),
+    }));
+    const hits = groups.filter((g) => g.hit).length;
+    const need = Math.ceil(groups.length / 2);
+    return { text, groups, hits, need, ok: t !== "" && hits >= need };
+  }
+
+  // ジャンルで絞り込んだカード(打ち込みモードでは、キーワードがあるものだけ)
+  const pick = () => all.filter((c) => filter.matches(c) && (!typing() || keywordsOf(c)));
+  let cards = pick();
 
   // ===== 語源(英語の正式名)を探す =====
   // 用語の中の英字のかたまりごとに、TERM_NOTES を引く(「HTTPS(TLS)」なら HTTPS と TLS)
@@ -87,14 +122,21 @@
     back: document.getElementById("t-backside"),
     next: document.getElementById("t-next"),
     dir: document.getElementById("t-dir"),
+    mode: document.getElementById("t-mode"),
+    modeNote: document.getElementById("t-mode-note"),
+    type: document.getElementById("t-type"),
+    input: document.getElementById("t-type-input"),
+    keys: document.getElementById("t-keys"),
   };
 
   const state = {
     card: null,
     judged: null, // まだ押していなければ null。押したら true(わかる) / false(わからない)
+    typed: null,  // 打ち込みモードで答え合わせした結果(grade の返り値)
   };
 
-  const direction = () => (storage.get(DIR_KEY) === "meaning" ? "meaning" : "term");
+  // 打ち込みは「用語 → 意味」だけ(意味を打つモードなので)
+  const direction = () => (!typing() && storage.get(DIR_KEY) === "meaning" ? "meaning" : "term");
 
   // ----- 向きの切り替え(設定画面) -----
   function renderDir() {
@@ -106,12 +148,43 @@
       const b = make("button", "chip", label);
       b.type = "button";
       b.setAttribute("aria-pressed", String(key === now));
+      b.disabled = typing() && key === "meaning";
       b.addEventListener("click", () => {
         storage.set(DIR_KEY, key);
         renderDir();
       });
       return b;
     }));
+  }
+
+  // ----- 答え方の切り替え(設定画面) -----
+  function renderMode() {
+    if (!canType) {
+      el.mode.hidden = true;
+      el.modeNote.hidden = true;
+      return;
+    }
+    const now = typing() ? "type" : "button";
+    el.mode.replaceChildren(...[
+      { key: "button", label: "わかる／わからない" },
+      { key: "type", label: "打ち込み（PC向け）" },
+    ].map(({ key, label }) => {
+      const b = make("button", "chip", label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(key === now));
+      b.addEventListener("click", () => {
+        storage.set(INPUT_KEY, key);
+        renderMode();
+        renderDir();
+        session().refresh(); // 出せるカードの数が変わるので、設定画面を描き直す
+      });
+      return b;
+    }));
+    const ready = all.filter((c) => filter.matches(c) && keywordsOf(c)).length;
+    el.modeNote.textContent = typing()
+      ? `意味のキーワードを打って答え合わせ。キーワードが入っている用語 ${ready}語 から出します（ほかの用語も順番に追加します）`
+      : "";
+    el.modeNote.hidden = !typing();
   }
 
   // ----- 今日の進み具合(カードの上) -----
@@ -140,7 +213,8 @@
   }
 
   function show(card) {
-    Object.assign(state, { card, judged: null });
+    Object.assign(state, { card, judged: null, typed: null });
+    const typeMode = typing() && Boolean(keywordsOf(card));
     const reverse = direction() === "meaning";
     el.tag.textContent = card.tag;
     el.record.textContent = records.questionText(records.get(MODE, card.id));
@@ -148,11 +222,39 @@
     el.frontLabel.textContent = reverse ? "この説明の用語は？" : "この用語の意味は？";
     el.front.textContent = reverse ? card.meanings[0] : frontTerm(card.term);
     el.front.classList.toggle("is-meaning", reverse);
-    el.judge.hidden = false;
+    el.judge.hidden = typeMode;
+    el.type.hidden = !typeMode;
+    el.input.value = "";
+    el.input.disabled = false;
+    el.keys.textContent = typeMode
+      ? "Enter 答え合わせ ／ もう一度 Enter 次へ ／ Ctrl + Enter「わかってた」に直す"
+      : "パソコンでは ← わからない ／ → わかる ／ Enter 次へ";
     el.back.hidden = true;
     el.back.replaceChildren();
     el.next.hidden = true;
-    el.know.focus({ preventScroll: true });
+    (typeMode ? el.input : el.know).focus({ preventScroll: true });
+  }
+
+  // 打ち込みモードの答え合わせ
+  function check() {
+    if (state.judged !== null) return;
+    state.typed = grade(state.card, el.input.value);
+    el.input.disabled = true;
+    el.type.hidden = true;
+    judge(state.typed.ok);
+  }
+
+  // 答え合わせで「わからない」になったけれど、本当は分かっていた(言い換えが登録されていなかったなど)
+  function markKnown() {
+    if (state.judged !== false || !state.typed) return;
+    state.judged = true;
+    session().revise(true);
+    session().cancelAgain(); // 「もう一度」も取り消す
+    el.record.textContent = records.questionText(records.get(MODE, state.card.id));
+    el.today.textContent = todayText();
+    renderBack();
+    el.next.textContent = session().isLast() ? "結果を見る" : "次へ →";
+    el.next.focus({ preventScroll: true });
   }
 
   // ===== 「わかる」「わからない」 =====
@@ -192,7 +294,13 @@
     // 押した結果
     const verdict = make("div", `term-verdict ${state.judged ? "ok" : "ng"}`);
     verdict.append(make("span", "term-verdict-mark", state.judged ? "✓ わかる" : "✗ わからない"));
-    if (state.judged) {
+    if (!state.judged && state.typed && state.typed.text.trim()) {
+      const fix = make("button", "term-undo ok", "わかってた");
+      fix.type = "button";
+      fix.title = "Ctrl + Enter でも直せます";
+      fix.addEventListener("click", markKnown);
+      verdict.append(make("span", "term-verdict-note", "少しあとに、もう一度出ます"), fix);
+    } else if (state.judged) {
       const undo = make("button", "term-undo", "やっぱりわからなかった");
       undo.type = "button";
       undo.addEventListener("click", takeBack);
@@ -201,6 +309,17 @@
       verdict.append(make("span", "term-verdict-note", "少しあとに、もう一度出ます"));
     }
     nodes.push(verdict);
+
+    // 打ち込みモード：打った文と、キーワードが入っていたか(緑 ✓ ／ 赤 ✗)
+    if (state.typed) {
+      const box = make("div", "term-typed");
+      box.append(make("p", "term-section", `あなたの答え（キーワード ${state.typed.hits} / ${state.typed.groups.length}、${state.typed.need}個で合格）`));
+      box.append(make("p", "term-typed-text", state.typed.text.trim() || "（空のまま）"));
+      const row = make("p", "term-kw-row");
+      state.typed.groups.forEach((g) => row.append(make("span", `term-kw ${g.hit ? "hit" : "miss"}`, `${g.hit ? "✓" : "✗"} ${g.word}`)));
+      box.append(row);
+      nodes.push(box);
+    }
 
     // 答え(用語 → 意味なら意味、逆なら用語)
     const answer = make("div", "term-answer");
@@ -257,6 +376,10 @@
     el.back.replaceChildren(...nodes);
   }
 
+  el.type.addEventListener("submit", (e) => {
+    e.preventDefault();
+    check();
+  });
   el.know.addEventListener("click", () => judge(true));
   el.dontKnow.addEventListener("click", () => judge(false));
   el.next.addEventListener("click", () => session().next());
@@ -264,13 +387,21 @@
   // パソコンでは、キーでもめくれるように(← わからない ／ → わかる ／ Enter 次へ)
   document.addEventListener("keydown", (e) => {
     if (document.getElementById("view-term").hidden || document.getElementById("t-play").hidden) return;
+    // 打ち込みモード：Ctrl + Enter で「わかってた」に直す(ボタンが押されないように、先に止める)
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && state.judged === false && state.typed) {
+      e.preventDefault();
+      markKnown();
+      return;
+    }
     if (e.target.closest?.("input, textarea")) return;
+    if (state.typed) return; // 打ち込みモードでは、矢印キーで答えない
     if (state.judged === null && e.key === "ArrowRight") judge(true);
     else if (state.judged === null && e.key === "ArrowLeft") judge(false);
     else if (state.judged !== null && e.key === "Enter" && document.activeElement !== el.next) session().next();
   });
 
   renderDir();
+  renderMode();
 
   // ----- 外から使う窓口 -----
   window.App.terms = {
@@ -278,7 +409,10 @@
     count: () => cards.length,
     play,
     playItem,
-    refresh() { cards = all.filter(filter.matches); },
+    refresh() {
+      cards = pick();
+      renderMode(); // ジャンルを変えたら、キーワードのある用語の数も変わる
+    },
     shown() {},
     countStep: 10,
     defaultCount: 20,
@@ -286,6 +420,6 @@
     emptyText: "このジャンルの用語はありません。ジャンルの選び方を変えてみてね。",
     // エンドレスは「用語」1種類だけ(オン・オフの切り替えは出さない)
     endlessTypes: [{ key: "term", label: "用語", form: "term", match: () => true }],
-    notesOf, frontTerm, // テスト用
+    notesOf, frontTerm, grade, normalize, // テスト用
   };
 })();
