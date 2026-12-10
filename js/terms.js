@@ -101,10 +101,10 @@
     return found;
   }
 
-  // 表に出す用語。「IDS（侵入検知システム）」のように、かっこの中が日本語の説明なら、答えが見えてしまうので外す
+  // 表に出す用語。「IDS（侵入検知システム）」「ハウジング(運用も依頼)」のように、かっこの中が日本語の説明なら、答えが見えてしまうので外す
   // (裏では、かっこも含めた正式な用語を出す)
   function frontTerm(term) {
-    const m = term.match(/^(.*?[A-Za-z].*?)\s*[（(]([^）)]*)[）)]\s*$/);
+    const m = term.match(/^(.+?)\s*[（(]([^）)]*)[）)]\s*$/);
     if (m && /[\u3040-\u30ff\u4e00-\u9fff]/.test(m[2])) return m[1];
     return term;
   }
@@ -180,9 +180,10 @@
       });
       return b;
     }));
-    const ready = all.filter((c) => filter.matches(c) && keywordsOf(c)).length;
+    const inGenre = all.filter((c) => filter.matches(c));
+    const ready = inGenre.filter((c) => keywordsOf(c)).length;
     el.modeNote.textContent = typing()
-      ? `意味のキーワードを打って答え合わせ。キーワードが入っている用語 ${ready}語 から出します（ほかの用語も順番に追加します）`
+      ? `意味のキーワードを打って Enter で答え合わせ。${ready < inGenre.length ? `キーワードが入っている用語 ${ready}語 から出します` : "キーワードが半分以上入っていれば「わかる」です"}`
       : "";
     el.modeNote.hidden = !typing();
   }
