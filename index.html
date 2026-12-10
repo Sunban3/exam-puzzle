@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>資格勉強パズル</title>
-  <link rel="stylesheet" href="css/style.css?v=2026-12-09.51">
+  <link rel="stylesheet" href="css/style.css?v=2026-12-10.52">
 </head>
 <body>
   <main class="app">
@@ -17,6 +17,7 @@
       <nav class="tabs" id="tabs" role="tablist" aria-label="モード">
         <button type="button" role="tab" data-view="match">用語あてはめ <span class="count" id="count-match"></span></button>
         <button type="button" role="tab" data-view="choice">4択クイズ <span class="count" id="count-choice"></span></button>
+        <button type="button" role="tab" data-view="term">用語カード <span class="count" id="count-term"></span></button>
         <button type="button" role="tab" data-view="kamokuB">科目B <span class="count" id="count-kamokuB"></span></button>
         <button type="button" role="tab" data-view="battle">バトル</button>
         <button type="button" role="tab" data-view="analysis">自己分析</button>
@@ -192,6 +193,74 @@
       </section>
     </section>
 
+    <!-- ===== 用語カード ===== -->
+    <section class="view" id="view-term" role="tabpanel" hidden>
+      <div class="view-head">
+        <p class="stats" id="t-stats"></p>
+        <p class="progress" id="t-progress"></p>
+      </div>
+
+      <!-- 設定画面 -->
+      <section class="setup" id="t-setup">
+        <p class="setup-title">今日は何語やる？</p>
+        <div class="counter">
+          <button type="button" id="t-minus" aria-label="10語へらす">−10</button>
+          <output id="t-count" aria-live="polite"></output>
+          <button type="button" id="t-plus" aria-label="10語ふやす">＋10</button>
+        </div>
+        <p class="setup-info" id="t-setup-info"></p>
+        <div class="term-dir chips" id="t-dir" role="group" aria-label="カードの向き"></div>
+        <!-- 用語カードに計算問題はないので、いつも隠したまま(流れの管理役が使う部品なので置いておく) -->
+        <label class="switch" id="t-calc-row" hidden>
+          <input type="checkbox" id="t-calc">
+          <span class="switch-track" aria-hidden="true"></span>
+          <span>計算問題を入れる</span>
+        </label>
+        <button type="button" class="primary" id="t-start">はじめる</button>
+
+        <div class="endless" id="t-endless">
+          <p class="endless-title">エンドレス</p>
+          <p class="endless-info">枚数を決めずに、黙々とめくろう。やめたいところで「ここで終わる」を押してね。わからなかった用語は、少しあとにもう一度出ます。</p>
+          <div class="endless-kinds" id="t-endless-kinds"></div>
+        </div>
+      </section>
+
+      <!-- カードをめくる画面 -->
+      <div class="play" id="t-play" hidden>
+        <div class="endless-bar" id="t-endless-bar" hidden>
+          <span id="t-endless-now"></span>
+          <button type="button" id="t-end">ここで終わる</button>
+        </div>
+        <section class="question term-card">
+          <div class="question-head">
+            <p class="tag"><span id="t-tag-text"></span></p>
+            <p class="record" id="t-record"></p>
+          </div>
+          <p class="term-today" id="t-today"></p>
+          <p class="term-front-label" id="t-front-label"></p>
+          <p class="term-front" id="t-front"></p>
+          <div class="term-judge" id="t-judge">
+            <button type="button" class="term-btn ng" id="t-dont-know">わからない</button>
+            <button type="button" class="term-btn ok" id="t-know">わかる</button>
+          </div>
+          <p class="term-keys">パソコンでは ← わからない ／ → わかる ／ Enter 次へ</p>
+        </section>
+        <section class="term-back" id="t-backside" hidden></section>
+        <footer class="actions">
+          <button type="button" class="primary" id="t-next" hidden>次へ →</button>
+        </footer>
+      </div>
+
+      <!-- 結果画面 -->
+      <section class="summary" id="t-summary" hidden>
+        <div id="t-summary-body"></div>
+        <div class="summary-actions">
+          <button type="button" class="primary" id="t-again">同じ数でもう一度</button>
+          <button type="button" id="t-back">数を選び直す</button>
+        </div>
+      </section>
+    </section>
+
     <!-- ===== 科目B ===== -->
     <section class="view" id="view-kamokuB" role="tabpanel" hidden>
       <div class="view-head">
@@ -296,40 +365,42 @@
   </dialog>
 
   <!-- 問題データ(年度ごとのファイル) -->
-  <script src="data/fe-r05.js?v=2026-12-09.51"></script>
-  <script src="data/fe-r06.js?v=2026-12-09.51"></script>
-  <script src="data/fe-r07.js?v=2026-12-09.51"></script>
-  <script src="data/fe-r08.js?v=2026-12-09.51"></script>
-  <script src="data/fe-r01a.js?v=2026-12-09.51"></script>
-  <script src="data/fe-h31s.js?v=2026-12-09.51"></script>
-  <script src="data/fe-h30a.js?v=2026-12-09.51"></script>
-  <script src="data/fe-h30s.js?v=2026-12-09.51"></script>
-  <script src="data/fe-sa.js?v=2026-12-09.51"></script>
-  <script src="data/explanations.js?v=2026-12-09.51"></script>
-  <script src="data/fe-b.js?v=2026-12-09.51"></script>
-  <script src="data/fe-b-sample.js?v=2026-12-09.51"></script>
-  <script src="data/techniques.js?v=2026-12-09.51"></script>
-  <script src="data/changelog.js?v=2026-12-09.51"></script>
+  <script src="data/fe-r05.js?v=2026-12-10.52"></script>
+  <script src="data/fe-r06.js?v=2026-12-10.52"></script>
+  <script src="data/fe-r07.js?v=2026-12-10.52"></script>
+  <script src="data/fe-r08.js?v=2026-12-10.52"></script>
+  <script src="data/fe-r01a.js?v=2026-12-10.52"></script>
+  <script src="data/fe-h31s.js?v=2026-12-10.52"></script>
+  <script src="data/fe-h30a.js?v=2026-12-10.52"></script>
+  <script src="data/fe-h30s.js?v=2026-12-10.52"></script>
+  <script src="data/fe-sa.js?v=2026-12-10.52"></script>
+  <script src="data/explanations.js?v=2026-12-10.52"></script>
+  <script src="data/fe-b.js?v=2026-12-10.52"></script>
+  <script src="data/fe-b-sample.js?v=2026-12-10.52"></script>
+  <script src="data/techniques.js?v=2026-12-10.52"></script>
+  <script src="data/term-notes.js?v=2026-12-10.52"></script>
+  <script src="data/changelog.js?v=2026-12-10.52"></script>
   <!-- プログラム -->
-  <script src="js/common.js?v=2026-12-09.51"></script>
-  <script src="js/records.js?v=2026-12-09.51"></script>
-  <script src="js/sketch.js?v=2026-12-09.51"></script>
-  <script src="js/notes.js?v=2026-12-09.51"></script>
-  <script src="js/buddy.js?v=2026-12-09.51"></script>
-  <script src="js/technique.js?v=2026-12-09.51"></script>
-  <script src="js/filter.js?v=2026-12-09.51"></script>
-  <script src="js/session.js?v=2026-12-09.51"></script>
-  <script src="js/match.js?v=2026-12-09.51"></script>
-  <script src="js/choice.js?v=2026-12-09.51"></script>
-  <script src="js/trace.js?v=2026-12-09.51"></script>
-  <script src="js/kamokuB.js?v=2026-12-09.51"></script>
-  <script src="js/backup.js?v=2026-12-09.51"></script>
-  <script src="js/sync.js?v=2026-12-09.51"></script>
-  <script src="js/stages.js?v=2026-12-09.51"></script>
-  <script src="js/battle.js?v=2026-12-09.51"></script>
-  <script src="js/analysis.js?v=2026-12-09.51"></script>
-  <script src="js/changelog.js?v=2026-12-09.51"></script>
-  <script src="js/recommend.js?v=2026-12-09.51"></script>
-  <script src="js/app.js?v=2026-12-09.51"></script>
+  <script src="js/common.js?v=2026-12-10.52"></script>
+  <script src="js/records.js?v=2026-12-10.52"></script>
+  <script src="js/sketch.js?v=2026-12-10.52"></script>
+  <script src="js/notes.js?v=2026-12-10.52"></script>
+  <script src="js/buddy.js?v=2026-12-10.52"></script>
+  <script src="js/technique.js?v=2026-12-10.52"></script>
+  <script src="js/filter.js?v=2026-12-10.52"></script>
+  <script src="js/session.js?v=2026-12-10.52"></script>
+  <script src="js/match.js?v=2026-12-10.52"></script>
+  <script src="js/choice.js?v=2026-12-10.52"></script>
+  <script src="js/terms.js?v=2026-12-10.52"></script>
+  <script src="js/trace.js?v=2026-12-10.52"></script>
+  <script src="js/kamokuB.js?v=2026-12-10.52"></script>
+  <script src="js/backup.js?v=2026-12-10.52"></script>
+  <script src="js/sync.js?v=2026-12-10.52"></script>
+  <script src="js/stages.js?v=2026-12-10.52"></script>
+  <script src="js/battle.js?v=2026-12-10.52"></script>
+  <script src="js/analysis.js?v=2026-12-10.52"></script>
+  <script src="js/changelog.js?v=2026-12-10.52"></script>
+  <script src="js/recommend.js?v=2026-12-10.52"></script>
+  <script src="js/app.js?v=2026-12-10.52"></script>
 </body>
 </html>

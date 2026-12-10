@@ -61,6 +61,18 @@
     return rec;
   }
 
+  // 最後に解いた回の正解・不正解を直す(用語カードの「やっぱりわからなかった」)
+  function revise(mode, id, ok) {
+    const rec = get(mode, id);
+    const last = rec?.history?.[rec.history.length - 1];
+    if (!last || last.ok === ok) return rec;
+    last.ok = ok;
+    delete last.unsure;
+    rec.correct = Math.max(0, rec.correct + (ok ? 1 : -1));
+    save();
+    return rec;
+  }
+
   // 全モードの記録を [{ mode, id, rec }] の形で返す(自己分析タブで使う)
   function entries() {
     const out = [];
@@ -241,7 +253,7 @@
   }
 
   window.App.records = {
-    reload, get, add, setUnsure, summary, plan, queue, newQuota, entries, lastUnsure,
+    reload, get, add, setUnsure, revise, summary, plan, queue, newQuota, entries, lastUnsure,
     questionText, summaryText, queueText, laterText, nextText,
   };
 })();

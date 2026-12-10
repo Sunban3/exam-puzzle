@@ -8,8 +8,8 @@
   const BATTLE = "battle"; // バトルも、問題を解くけれど流れの管理役(セッション)は使わない(battle.js が自分で管理する)
 
   // 各モードに「流れの管理役(セッション)」をつける
-  const players = { match: window.App.match, choice: window.App.choice, kamokuB: window.App.kamokuB };
-  const prefixes = { match: "m", choice: "c", kamokuB: "b" };
+  const players = { match: window.App.match, choice: window.App.choice, term: window.App.terms, kamokuB: window.App.kamokuB };
+  const prefixes = { match: "m", choice: "c", term: "t", kamokuB: "b" };
   window.App.sessions = {};
   Object.keys(players).forEach((name) => {
     window.App.sessions[name] = createSession({ mode: name, prefix: prefixes[name], player: players[name] });
@@ -22,7 +22,7 @@
   // タブの横の問題数(絞り込み後の数)
   function updateCounts() {
     Object.keys(players).forEach((name) => {
-      document.getElementById(`count-${name}`).textContent = `${players[name].count()}問`;
+      document.getElementById(`count-${name}`).textContent = `${players[name].count()}${players[name].unit || "問"}`;
     });
   }
 

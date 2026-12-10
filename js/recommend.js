@@ -11,7 +11,7 @@
   const WEAK_RATE = 0.7;    // 苦手ジャンル：正解率がこれより低ければ「苦手」
   const WEAK_COUNT = 10;    // 苦手ジャンル：何問やるか
   const B_GAP_DAYS = 3;     // 科目B：何日あいたら声をかけるか
-  const TAB_NAME = { match: "用語あてはめ", choice: "4択クイズ", kamokuB: "科目B" };
+  const TAB_NAME = { match: "用語あてはめ", choice: "4択クイズ", term: "用語カード", kamokuB: "科目B" };
   const AM_MODES = ["choice", "match"]; // 科目A(4択・あてはめ)の記録
 
   const sessions = () => window.App.sessions;
@@ -40,14 +40,15 @@
 
   // ===== 1. 復習の時期が来た問題(いちばんたまっているタブ) =====
   function reviewCard() {
-    const best = ["choice", "match", "kamokuB"]
+    const best = ["choice", "match", "term", "kamokuB"]
       .map((mode) => ({ mode, due: sessions()[mode].queueNow().due }))
       .sort((a, b) => b.due - a.due)[0];
     if (!best || !best.due) return null;
+    const isTerm = best.mode === "term";
     return {
       kind: "review",
-      title: `復習が ${best.due}問 たまってるよ`,
-      detail: `${TAB_NAME[best.mode]}で、忘れかけている問題から出します`,
+      title: `復習が ${best.due}${isTerm ? "語" : "問"} たまってるよ`,
+      detail: `${TAB_NAME[best.mode]}で、忘れかけている${isTerm ? "用語" : "問題"}から出します`,
       button: "復習する",
       run: () => go(best.mode, (s) => s.begin()),
     };
