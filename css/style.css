@@ -1355,6 +1355,27 @@ body.is-drawing * {
 .term-kw.hit { background: var(--ok-soft); color: var(--ok); }
 .term-kw.miss { background: var(--ng-soft); color: var(--ng); }
 .term-undo.ok { border-color: var(--ok); color: var(--ok); }
+
+/* わからなかったときの打ち直し */
+.term-retype {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 2px dashed var(--ng);
+  border-radius: 12px;
+  transition: border-color 0.2s, background 0.2s;
+}
+.term-retype input {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.term-retype input:focus { outline: none; border-color: var(--accent); }
+.term-retype.complete { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
+.term-retype-done { margin: 0; color: var(--ok); font-weight: 800; }
 .term-undo.ok:hover { background: var(--ok-soft); }
 @media (hover: none) { .term-keys { display: none; } } /* スマホにはキーボードがないので出さない */
 

@@ -271,7 +271,46 @@
     el.back.hidden = false;
     el.next.hidden = false;
     el.next.textContent = session().isLast() ? "結果を見る" : "次へ →";
-    el.next.focus({ preventScroll: true });
+    focusAfterBack();
+  }
+
+  // 裏面を出したあと、どこにカーソルを置くか(打ち直しの欄があればそこ、なければ「次へ」)
+  function focusAfterBack() {
+    (el.back.querySelector(".term-retype input") || el.next).focus({ preventScroll: true });
+  }
+
+  // ===== 打ち直し(わからなかったとき) =====
+  // 裏面の意味を見ながら、キーワードを打ち直して覚える。打つたびに ✗ → ✓ が変わり、全部そろうと「覚えた！」
+  // 練習なので記録は変えない(「わからない」のまま。少しあとにもう一度出る予約もそのまま)
+  function retypeBox(card) {
+    const box = make("div", "term-retype");
+    box.append(make("p", "term-section", "もう一度打って覚えよう"));
+    const input = make("input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setAttribute("aria-label", "意味を打ち直す");
+    input.placeholder = "下の意味を見ながら、キーワードを打ってみよう（Enter で次へ）";
+    const row = make("p", "term-kw-row");
+    const done = make("p", "term-retype-done", "覚えた！ Enter で次へ");
+
+    function paint() {
+      const r = grade(card, input.value);
+      row.replaceChildren(...r.groups.map((g) => make("span", `term-kw ${g.hit ? "hit" : "miss"}`, `${g.hit ? "✓" : "✗"} ${g.word}`)));
+      const all = r.groups.every((g) => g.hit);
+      box.classList.toggle("complete", all);
+      done.hidden = !all;
+    }
+    input.addEventListener("input", paint);
+    input.addEventListener("keydown", (e) => {
+      // 日本語の変換を確定する Enter では進まない(isComposing / keyCode 229 は変換中)
+      if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      session().next();
+    });
+    paint();
+    box.append(input, row, done);
+    return box;
   }
 
   // 「わかる」を押したけれど、裏を見たら違っていた
@@ -284,6 +323,7 @@
     el.today.textContent = todayText();
     renderBack();
     el.next.textContent = session().isLast() ? "結果を見る" : "次へ →";
+    focusAfterBack(); // 打ち直しの欄が出るので、そこへ
   }
 
   // ===== 裏面 =====
@@ -310,6 +350,9 @@
       verdict.append(make("span", "term-verdict-note", "少しあとに、もう一度出ます"));
     }
     nodes.push(verdict);
+
+    // わからなかったときは、打ち直しの欄(キーボードのある PC で、キーワードがある用語だけ)
+    if (state.judged === false && canType && keywordsOf(c)) nodes.push(retypeBox(c));
 
     // 打ち込みモード：打った文と、キーワードが入っていたか(緑 ✓ ／ 赤 ✗)
     if (state.typed) {
