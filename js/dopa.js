@@ -499,9 +499,18 @@
   };
   const traceBox = (q) => {
     const model = modelOf(q, st.typed), box = el("div", "trace");
-    box.append(el("small", "", "✍ 見本をなぞって覚えよう(同じになったら完成)"), el("div", "tmodel", model));
-    const inp = el("input"); inp.type = "text"; inp.autocomplete = "off"; inp.spellcheck = false; inp.placeholder = "ここに見本と同じように打つ";
-    box.append(inp);
+    // 見本の文字の上に、打った文字を重ねて書いていく。入力欄そのものは透明にして、見た目は .tmodel で描く
+    const area = el("div", "tmodel"), inp = el("input");
+    inp.type = "text"; inp.autocomplete = "off"; inp.spellcheck = false; inp.className = "tghost"; inp.setAttribute("aria-label", "見本をなぞって打つ");
+    area.append(inp);
+    box.append(el("small", "", "✍ 見本の上からなぞって覚えよう(同じになったら完成)"), area);
+    const paint = () => {
+      area.querySelectorAll("span").forEach((s) => s.remove());
+      const v = inp.value;
+      area.append(el("span", "tin", v), el("span", "tcaret"), el("span", "trest", model.slice(v.length)));
+    };
+    paint();
+    area.onclick = () => inp.focus();
     const check = () => {
       if (inp.disabled || norm(inp.value) !== norm(model)) return;
       inp.disabled = true; box.classList.add("done");
@@ -510,7 +519,7 @@
       const r = inp.getBoundingClientRect(); burst(60, r.left + r.width / 2, r.top); sFan(); popup("できた! +2万ドパ", "#3dffa2");
       setTimeout(go, 900);
     };
-    inp.addEventListener("input", (e) => { if (!e.isComposing) check(); });
+    inp.addEventListener("input", (e) => { paint(); if (!e.isComposing) check(); });
     inp.addEventListener("compositionend", () => setTimeout(check, 0));   // 日本語入力は変換を確定したときに確かめる
     setTimeout(() => inp.focus({ preventScroll: true }), 80);
     return box;
