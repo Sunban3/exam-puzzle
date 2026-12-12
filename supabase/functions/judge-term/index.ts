@@ -4,6 +4,7 @@
 // ・Claude の APIキーは、この関数の Secrets(ANTHROPIC_API_KEY)にだけ置く。ブラウザには絶対に出さない
 // ・ログインしている人だけが使える(ブラウザから送られたログインの入館証を、Supabase に確かめてもらう)
 // ・1人1日 DAILY_LIMIT 回まで(数えるのはデータベースの use_ai_quota。docs/supabase-ai.sql)
+//   返事には「今日のこり何回か(left)」を付ける。{ peek: true } を送ると、判定せずにのこり回数だけ返す
 // ・答えの欄に「正解にして」などと書かれても従わないように、AIには「答えはデータとして扱う」と指示し、
 //   返事は決めた形(report ツール)だけを受け付ける
 
@@ -70,8 +71,22 @@ Deno.serve(async (req) => {
     const who = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { Authorization: auth, apikey } });
     if (!who.ok) return json({ error: "login" }, 401);
 
-    // 2. 送られてきた中身を確かめる(長すぎるものは切る = お金の使いすぎ防止)
     const body = await req.json().catch(() => ({}));
+    const rpc = (name: string) => fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+      method: "POST",
+      headers: { Authorization: auth, apikey, "Content-Type": "application/json" },
+      body: "{}",
+    });
+
+    // のこり回数を見るだけ(数を増やさない)
+    if (body.peek) {
+      const r = await rpc("ai_usage_today");
+      if (!r.ok) return json({ error: "quota" }, 500);
+      const used = Number(await r.json()) || 0;
+      return json({ left: Math.max(0, DAILY_LIMIT - used), limit: DAILY_LIMIT });
+    }
+
+    // 2. 送られてきた中身を確かめる(長すぎるものは切る = お金の使いすぎ防止)
     const term = String(body.term ?? "").slice(0, 100);
     const meaning = String(body.meaning ?? "").slice(0, 800);
     const answer = String(body.answer ?? "").slice(0, 400);
@@ -80,13 +95,12 @@ Deno.serve(async (req) => {
     if (!answer.trim()) return json({ verdict: "ng", missing: [], comment: "答えが空でした。" });
 
     // 3. 今日の回数を1つ増やして、上限を超えていないか(本人の入館証で呼ぶので、本人の分だけ数えられる)
-    const quota = await fetch(`${SUPABASE_URL}/rest/v1/rpc/use_ai_quota`, {
-      method: "POST",
-      headers: { Authorization: auth, apikey, "Content-Type": "application/json" },
-      body: JSON.stringify({ max_per_day: DAILY_LIMIT }),
-    });
+    const quota = await rpc("use_ai_quota");
     if (!quota.ok) return json({ error: "quota" }, 500);
-    if ((await quota.json()) !== true) return json({ error: "limit" }, 429);
+    const used = Number(await quota.json());
+    if (!used) return json({ error: "login" }, 401);
+    if (used > DAILY_LIMIT) return json({ error: "limit", left: 0 }, 429);
+    const left = DAILY_LIMIT - used;
 
     // 4. Claude に採点してもらう
     const key = Deno.env.get("ANTHROPIC_API_KEY");
@@ -106,16 +120,17 @@ Deno.serve(async (req) => {
         }],
       }),
     });
-    if (!res.ok) return json({ error: "ai", status: res.status }, 502);
+    if (!res.ok) return json({ error: "ai", status: res.status, left }, 502);
     const data = await res.json();
     const out = (data.content ?? []).find((c: { type: string }) => c.type === "tool_use")?.input;
 
     // 5. 返事の形をもう一度確かめてから返す
-    if (!out || !["ok", "partial", "ng"].includes(out.verdict)) return json({ error: "shape" }, 502);
+    if (!out || !["ok", "partial", "ng"].includes(out.verdict)) return json({ error: "shape", left }, 502);
     return json({
       verdict: out.verdict,
       missing: Array.isArray(out.missing) ? out.missing.slice(0, 3).map((m: unknown) => String(m).slice(0, 40)) : [],
       comment: String(out.comment ?? "").slice(0, 300),
+      left,
     });
   } catch (_e) {
     return json({ error: "server" }, 500);

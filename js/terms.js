@@ -87,6 +87,8 @@
   // APIキーはサーバー側にだけあるので、ここではログインの入館証(access token)を付けて呼ぶだけ
   // AIが使えないとき(ログインしていない・オフライン・上限・エラー)は null か { error } を返し、キーワード判定を使う
   const AI_TIMEOUT = 12000;
+  let aiLeft = null;   // 今日のこり何回AIに聞けるか(サーバーの返事の left)。まだ分からなければ null
+  const leftText = () => (aiLeft === null ? "" : `今日のAI判定 のこり ${aiLeft}回`);
   // sync.js はこのファイルより後で読み込まれるので、最初の表示ではログイン状態を直接見る
   const aiReady = () => (window.App.sync ? window.App.sync.isLoggedIn() : Boolean(storage.get("exam-puzzle:sync-session"))) && navigator.onLine !== false;
   async function aiJudge(card, text) {
@@ -105,6 +107,7 @@
         body: JSON.stringify({ term: card.term, meaning: card.meanings.join(" ／ "), keywords: (keywordsOf(card) || []).map((w) => w[0]), answer: text }),
       });
       const j = await res.json().catch(() => null);
+      if (j && typeof j.left === "number") aiLeft = j.left;   // 判定のたびに、のこり回数も新しくなる
       if (!res.ok || !j || !["ok", "partial", "ng"].includes(j.verdict)) return { error: (j && j.error) || String(res.status) };
       return {
         verdict: j.verdict,
@@ -115,6 +118,28 @@
       return { error: "network" };
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  // のこり回数だけを聞く(判定はしないので、回数は減らない)。打ち込みモードを開いたときに1回
+  let peeking = false;
+  async function aiPeek() {
+    if (peeking || aiLeft !== null || !aiReady() || !window.App.sync) return;
+    peeking = true;
+    try {
+      const sync = window.App.sync, s = await sync.token();
+      if (!s) return;
+      const res = await fetch(`${sync.url}/functions/v1/judge-term`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.access}`, apikey: sync.key },
+        body: JSON.stringify({ peek: true }),
+      });
+      const j = await res.json().catch(() => null);
+      if (res.ok && j && typeof j.left === "number") { aiLeft = j.left; renderModeNote(); }
+    } catch {
+      /* 聞けなくても、判定のときにまた分かる */
+    } finally {
+      peeking = false;
     }
   }
 
@@ -228,10 +253,17 @@
       });
       return b;
     }));
+    renderModeNote();
+    // sync.js はこのファイルより後で読み込まれるので、少し待ってから、のこり回数を聞く
+    if (typing()) setTimeout(aiPeek, 0);
+  }
+
+  function renderModeNote() {
+    if (!canType) return;
     const inGenre = all.filter((c) => filter.matches(c));
     const ready = inGenre.filter((c) => keywordsOf(c)).length;
     el.modeNote.textContent = typing()
-      ? `意味を打って Enter で答え合わせ。${aiReady() ? "ログイン中なので、AIが意味で判定します(自分の言葉でOK)。" : "ログインするとAIが意味で判定します。今はキーワードが半分以上入っていれば「わかる」です。"}${ready < inGenre.length ? `キーワードが入っている用語 ${ready}語 から出します` : ""}`
+      ? `意味を打って Enter で答え合わせ。${aiReady() ? `ログイン中なので、AIが意味で判定します(自分の言葉でOK)。${aiLeft !== null ? `${leftText()}。` : ""}` : "ログインするとAIが意味で判定します。今はキーワードが半分以上入っていれば「わかる」です。"}${ready < inGenre.length ? `キーワードが入っている用語 ${ready}語 から出します` : ""}`
       : "";
     el.modeNote.hidden = !typing();
   }
@@ -276,7 +308,7 @@
     el.input.value = "";
     el.input.disabled = false;
     el.keys.textContent = typeMode
-      ? "Enter 答え合わせ ／ もう一度 Enter 次へ ／ Ctrl + Enter「わかってた」に直す"
+      ? `Enter 答え合わせ ／ もう一度 Enter 次へ ／ Ctrl + Enter「わかってた」に直す${aiReady() && aiLeft !== null ? ` ／ 🤖 のこり ${aiLeft}回` : ""}`
       : "パソコンでは ← わからない ／ → わかる ／ Enter 次へ";
     el.back.hidden = true;
     el.back.replaceChildren();
@@ -395,12 +427,14 @@
     if (state.ai) {
       const box = make("div", "term-ai");
       if (state.ai.error) {
-        const why = state.ai.error === "limit" ? "今日のAI判定の上限に達しました" : "AIにつながりませんでした";
+        const why = state.ai.error === "limit" ? "今日のAI判定の上限に達しました(明日また使えます)" : "AIにつながりませんでした";
         box.append(make("p", "term-ai-head", `🤖 ${why}。キーワードで判定しています`));
       } else {
         const v = state.ai.verdict;
         box.classList.add(v);
-        box.append(make("p", "term-ai-head", `🤖 ${{ ok: "◯ 合っています", partial: "△ おしい", ng: "✗ ちがいます" }[v]}`));
+        const head = make("p", "term-ai-head", `🤖 ${{ ok: "◯ 合っています", partial: "△ おしい", ng: "✗ ちがいます" }[v]}`);
+        if (aiLeft !== null) head.append(make("span", "term-ai-left", leftText()));
+        box.append(head);
         if (state.ai.comment) box.append(make("p", "term-ai-comment", state.ai.comment));
         if (state.ai.missing.length) {
           const row = make("p", "term-kw-row");

@@ -1843,3 +1843,5 @@ details.term-typed { font-size: 0.85rem; color: var(--muted); }
 details.term-typed summary { cursor: pointer; font-weight: 700; }
 details.term-typed[open] summary { margin-bottom: 6px; }
 .term-extra { display: grid; gap: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.term-ai-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.term-ai-left { margin-left: auto; color: var(--muted); font-size: 0.75rem; font-weight: 700; }
