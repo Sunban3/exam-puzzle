@@ -6,14 +6,14 @@
   <title>ドパ基本情報</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/dopa.css?v=2026-12-12.64">
+  <link rel="stylesheet" href="css/dopa.css?v=2026-12-13.65">
 </head>
 <body class="s0">
   <canvas id="fx"></canvas>
   <div id="wrap">
     <!-- プレイ中だけ出る上のバー -->
     <div id="hud" hidden>
-      <div class="hb"><small>ドパ</small><b id="dopa">0</b></div>
+      <div class="hb"><small>ドパ <span id="multLbl"></span></small><b id="dopa">0</b></div>
       <div class="hb"><small>コンボ</small><b id="combo">0</b></div>
       <div class="hb"><small><span id="lv">LV 1</span> ・ のこり</small><b id="left">0</b></div>
     </div>
@@ -29,6 +29,21 @@
         <div><small>解いた問題</small><b id="seen">0</b></div>
         <div><small>ベスト</small><b id="best" style="color:var(--gold)">0</b></div>
       </div>
+      <!-- ドパスロット:回すとモード・ルール・倍率が決まる -->
+      <div class="slot" id="slot">
+        <div class="slot-top"><b>ドパスロット</b><span id="tenjo"></span></div>
+        <div class="reels">
+          <div class="reel" id="reel0"><span>ノーマル</span></div>
+          <div class="reel" id="reel1"><span>ふつう</span></div>
+          <div class="reel" id="reel2"><span>×1</span></div>
+        </div>
+        <div class="yaku" id="yaku"></div>
+        <div class="slot-btns">
+          <button id="spin">スピン!<small id="spins"></small></button>
+          <button id="ticket" hidden>この役で遊ぶ!</button>
+        </div>
+      </div>
+      <div class="free-label">自由に選んで遊ぶ(倍率なし)</div>
       <div class="modes">
         <button class="mode" data-m="normal"><b>ノーマル</b><span id="normal-desc">科目A。ミスしてもドパは減らない。復習の時期が来た問題とサビた分野から優先して出る。</span></button>
         <button class="mode" data-m="survival"><b>サバイバル</b><span>科目Aからランダムに10〜30問。ライフは♥5つ、5回ミスで終了。</span></button>
@@ -68,6 +83,7 @@
       </div>
       <div id="slife" hidden></div>
       <div id="qno"></div>
+      <div id="timer" hidden><i></i></div>
       <div id="qbody"></div>
       <div id="opts"></div>
       <div id="ex" hidden></div>
@@ -114,22 +130,22 @@
   <div id="fv">FEVER!!</div>
 
   <!-- 問題データ(前のアプリと同じファイルを使う) -->
-  <script src="data/fe-r05.js?v=2026-12-12.64"></script>
-  <script src="data/fe-r06.js?v=2026-12-12.64"></script>
-  <script src="data/fe-r07.js?v=2026-12-12.64"></script>
-  <script src="data/fe-r08.js?v=2026-12-12.64"></script>
-  <script src="data/fe-r01a.js?v=2026-12-12.64"></script>
-  <script src="data/fe-h31s.js?v=2026-12-12.64"></script>
-  <script src="data/fe-h30a.js?v=2026-12-12.64"></script>
-  <script src="data/fe-h30s.js?v=2026-12-12.64"></script>
-  <script src="data/fe-sa.js?v=2026-12-12.64"></script>
-  <script src="data/explanations.js?v=2026-12-12.64"></script>
-  <script src="data/fe-b.js?v=2026-12-12.64"></script>
-  <script src="data/fe-b-sample.js?v=2026-12-12.64"></script>
+  <script src="data/fe-r05.js?v=2026-12-13.65"></script>
+  <script src="data/fe-r06.js?v=2026-12-13.65"></script>
+  <script src="data/fe-r07.js?v=2026-12-13.65"></script>
+  <script src="data/fe-r08.js?v=2026-12-13.65"></script>
+  <script src="data/fe-r01a.js?v=2026-12-13.65"></script>
+  <script src="data/fe-h31s.js?v=2026-12-13.65"></script>
+  <script src="data/fe-h30a.js?v=2026-12-13.65"></script>
+  <script src="data/fe-h30s.js?v=2026-12-13.65"></script>
+  <script src="data/fe-sa.js?v=2026-12-13.65"></script>
+  <script src="data/explanations.js?v=2026-12-13.65"></script>
+  <script src="data/fe-b.js?v=2026-12-13.65"></script>
+  <script src="data/fe-b-sample.js?v=2026-12-13.65"></script>
   <!-- ゲーム本体 -->
-  <script src="js/dopa-app.js?v=2026-12-12.64"></script>
-  <script src="js/trace.js?v=2026-12-12.64"></script>
-  <script src="js/dopa-sync.js?v=2026-12-12.64"></script>
-  <script src="js/dopa.js?v=2026-12-12.64"></script>
+  <script src="js/dopa-app.js?v=2026-12-13.65"></script>
+  <script src="js/trace.js?v=2026-12-13.65"></script>
+  <script src="js/dopa-sync.js?v=2026-12-13.65"></script>
+  <script src="js/dopa.js?v=2026-12-13.65"></script>
 </body>
 </html>

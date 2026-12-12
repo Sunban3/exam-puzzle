@@ -34,7 +34,8 @@
   // days  … 遊んだ日の一覧(連続日数に使う)
   const KEY = "dopa-fe:v1";
   // notes … 間違えた問題の振り返り { 問題id: { r:理由, t:メモ, at:日付 } }
-  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {} };
+  // spins … スロットを回せる回数 / tenjo … 天井までのカウント / rush … ドパラッシュの残り回数 / ticket … 出た役(まだ遊んでいない)
+  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {}, spins: 3, tenjo: 0, rush: 0, ticket: null, spinDay: "" };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 保存が使えなくても遊べる */ }
   if (!S.v2) { S.n = "r"; S.v2 = true; }   // 問題数は「ランダム」を最初の設定にする(前に5/10/20を選んでいた人もいったんランダムへ)
   let applying = false;   // クラウドから合わせた記録を書き込んでいる最中(それ自体は「変更」として送り返さない)
@@ -143,6 +144,7 @@
   let tt = null;
   const toast = (t) => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("on"), 2200); };
   const flash = (red) => { const f = $("#flash"); f.classList.toggle("red", !!red); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go"); };
+  const stopTimer = () => { clearInterval(st.timerId); st.timerId = null; };
   const shake = () => { const w = $("#wrap"); w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake"); };
 
   // ===================================================================
@@ -200,6 +202,7 @@
   // ===================================================================
   const renderTitle = () => {
     initQuest();
+    renderSlot();
     $("#streak").textContent = streak() + "日";
     $("#seen").textContent = QA.filter((q) => S.rec[q.id]).length + " / " + QA.length;
     $("#best").textContent = S.best ? fmt(S.best) : "0";
@@ -252,18 +255,29 @@
   const BOSS_HP = 5;   // 普通の正解は1ダメージ、トレース表を2行以上書いてから正解すると2ダメージ
   const BOSSES = ["バグキング", "デッドロック大帝", "メモリリーク将軍", "無限ループ魔王", "ヌルポ伯爵"];
   // m … "normal" / "survival" / "boss" / "drill"(自己分析の苦手問題で特訓)。drill のときは list に問題を渡す
-  const start = (m, given) => {
+  // mod … スロットで出た { rule:ルール, mult:倍率 }。自由に選んだときは「ふつう・×1」
+  const start = (m, given, mod) => {
+    mod = mod || { rule: "none", mult: 1 };
     if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 音なしで続ける */ }
     const boss = m === "boss";
     const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));   // a以上b以下の整数をランダムに
     const count = m === "survival" ? rnd(10, 30) : S.n === "r" ? rnd(5, 15) : S.n;
+    // ルールで出題の範囲をしぼる
+    let srcA = QA, srcB = QB;
+    if (mod.rule === "calc") srcA = QA.filter((q) => q.calc);
+    if (mod.rule === "weak") {
+      const weak = (src) => src.filter((q) => S.rec[q.id] && S.rec[q.id].w > 0);
+      if (weak(QA).length >= 3) srcA = weak(QA); else if (!boss) toast("苦手の記録がまだ少ないので、全体から出します");
+      if (weak(QB).length >= 1) srcB = weak(QB);
+    }
     const list = given ? shuffle(given.slice())
-      : boss ? pick(QB, BOSS_HP)
-      : m === "survival" ? shuffle(QA.slice()).slice(0, count)   // サバイバルは出る問題も完全にランダム
-      : pick(QA, count);
-    const lives = m === "survival" ? 5 : 3;
+      : boss ? pick(srcB, BOSS_HP)
+      : m === "survival" ? shuffle(srcA.slice()).slice(0, count)   // サバイバルは出る問題も完全にランダム
+      : pick(srcA, count);
+    const lives = mod.rule === "life1" ? 1 : m === "survival" ? 5 : 3;
     st = { m, given, queue: list.slice(), retry: new Set(), miss: [], dopa: 0, shown: 0, combo: 0, max: 0, ok: 0, first: 0, lv: 1, n: 0,
-      total: list.length, lock: false, playing: true, bhp: BOSS_HP, life: lives, maxLife: lives, reflected: new Set() };
+      total: list.length, lock: false, playing: true, bhp: BOSS_HP, life: lives, maxLife: lives, reflected: new Set(),
+      rule: mod.rule, mult: mod.mult, lifeMode: boss || m === "survival" || mod.rule === "life1" };
     $("#bossp").hidden = !boss;
     $("#bsvg").classList.remove("dead", "hit");
     $("#bsvg").style.filter = "hue-rotate(" + (S.wins * 70) % 360 + "deg)";   // 倒すたびにボスの色が変わる
@@ -273,6 +287,7 @@
     clearTimeout(bgmT); beat = 0; bgm();
     if (boss) { popup("BOSS BATTLE", "#ff2e88"); tone(80, 0, 0.6, "sawtooth", 0.12); }
     else if (!given && (m === "survival" || S.n === "r")) { popup("今回は" + list.length + "問!", "#22e6ff"); sFan(); }
+    if (mod.mult > 1) popup("×" + mod.mult + " スタート!", "#ffd23f");
   };
   const TRACE_READY = 2;   // トレース表がこの行数以上なら「解析OK」
   const stage = () => Math.min(5, Math.floor((st.ok || 0) / 2));   // 演出の段階は「正解数」で決まる → ミスしても下がらない
@@ -285,7 +300,7 @@
   const next = () => {
     if (!st.queue.length) return end();
     const q = (st.cur = st.queue.shift());
-    clearMemo();
+    clearMemo(); stopTimer();
     st.lock = false; st.wasRust = isRust(field(q));
     st.wasDue = !!(S.rec[q.id] && S.rec[q.id].due <= today());
     if (!st.retry.has(q)) st.n++;
@@ -326,6 +341,16 @@
       b.append(t); box.append(b);
     });
     $("#ex").hidden = true; st.wait = false; hud();
+    // ルール「制限時間」:科目Aは1問30秒、科目Bは3分。0になったら時間切れ(不正解)
+    $("#timer").hidden = st.rule !== "time";
+    if (st.rule === "time") {
+      const lim = (q.code ? 180 : 30) * 1000, t0 = Date.now();
+      st.timerId = setInterval(() => {
+        const left = 1 - (Date.now() - t0) / lim;
+        $("#timer i").style.width = Math.max(0, left * 100) + "%";
+        if (left <= 0) { stopTimer(); answer(-1); }
+      }, 100);
+    }
     $("#play").scrollIntoView({ block: "start" });
   };
 
@@ -334,18 +359,18 @@
   // ===================================================================
   const answer = (i) => {
     const q = st.cur;
-    if (st.lock || !q || i >= q.choices.length) return;
-    st.lock = true;
+    if (st.lock || !q || i >= q.choices.length) return;   // i が -1 のときは時間切れ
+    st.lock = true; stopTimer();
     const btns = $("#opts").children, boss = st.m === "boss", ok = i === q.answer;
-    const r = btns[i].getBoundingClientRect(), x = r.left + r.width / 2, y = Math.min(r.top + r.height / 2, innerHeight - 40);
+    const r = (btns[i] || $("#opts")).getBoundingClientRect(), x = r.left + r.width / 2, y = Math.min(r.top + r.height / 2, innerHeight - 40);
     mark(q, ok);
 
     if (ok) {
       btns[i].classList.add("ok");
       st.combo++; st.max = Math.max(st.max, st.combo); st.ok++;
       const first = !st.retry.has(q); if (first) st.first++;
-      const bonus = Math.random() < 0.2;                       // 20%で当たり
-      st.dopa += 100 * 1.6 ** st.combo * (bonus ? 5 : 1) * (boss ? 20 : 1) + st.ok * 500;   // コンボで指数的に増える
+      const bonus = Math.random() < (st.rule === "bonus" ? 0.4 : 0.2);   // 20%で当たり(ルール「ボーナス×2」なら40%)
+      st.dopa += (100 * 1.6 ** st.combo * (bonus ? 5 : 1) * (boss ? 20 : 1) + st.ok * 500) * st.mult;   // コンボで指数的に増え、スロットの倍率がかかる
       const s = stage(); B.className = cls();
       sOk(st.combo); burst(30 + s * 30, x, y); if (s >= 2) shake();
       if (boss) {
@@ -372,10 +397,13 @@
       if (boss) showEx(q, true, st.won);
       else setTimeout(next, (s >= 3 ? 900 : 650) + (st.ok % 3 === 0 ? 500 : 0));
     } else {
-      btns[i].classList.add("ng"); btns[q.answer].classList.add("ok");
-      st.combo = 0; if (!st.miss.includes(q)) st.miss.push(q);
+      if (i >= 0) btns[i].classList.add("ng"); else popup("時間切れ!", "#ff5a5a");
+      btns[q.answer].classList.add("ok");
+      if (st.rule === "keep") toast("コンボ保護! コンボはそのまま");   // ルール「コンボ保護」はミスしてもコンボが切れない
+      else st.combo = 0;
+      if (!st.miss.includes(q)) st.miss.push(q);
       B.className = cls(); sNg();
-      const lifeMode = boss || st.m === "survival";
+      const lifeMode = st.lifeMode;
       if (lifeMode) { st.life--; flash(true); shake(); popup(st.life > 0 ? (boss ? "ダメージを受けた!" : "ミス! のこり♥" + st.life) : "力尽きた…", "#ff5a5a"); }
       if (st.m !== "survival") { st.retry.add(q); st.queue.push(q); }   // ノーマル・ボスは、間違えた問題を最後にもう一度出す
       save(); hud();
@@ -428,6 +456,7 @@
 
   const hud = () => {
     $("#combo").textContent = st.combo; $("#lv").textContent = "LV " + st.lv;
+    $("#multLbl").textContent = st.mult > 1 ? "×" + st.mult : "";
     $("#left").textContent = st.m === "boss" ? "HP " + Math.max(0, st.bhp) : st.queue.length + (st.wait ? 0 : 1);
     $("#meter i").style.width = Math.min(100, (st.combo / 15) * 100) + "%";
     $("#bhp i").style.width = (Math.max(0, st.bhp) / BOSS_HP) * 100 + "%";
@@ -440,7 +469,8 @@
   // 12. 結果
   // ===================================================================
   const end = () => {
-    st.playing = false; st.wait = false; clearTimeout(bgmT);
+    st.playing = false; st.wait = false; clearTimeout(bgmT); stopTimer();
+    if (st.n >= 3 || st.m === "boss") { S.spins++; save(); setTimeout(() => toast("🎰 スピン +1回(のこり" + S.spins + "回)"), 700); }   // 遊ぶ → 回す → 遊ぶ のループ
     B.className = "s0"; show("#result");
     const boss = st.m === "boss", answered = st.n || 1;
     $("#rt").textContent = boss ? (st.won ? "ボス撃破!!" : "ボスに負けた…") : st.m === "survival" ? (st.life > 0 ? "サバイバル突破!" : st.ok + "問正解で力尽きた…") : st.first === st.total ? "全問一発正解!" : "クリア!";
@@ -457,6 +487,106 @@
     if (st.dopa > (S.best || 0)) { S.best = st.dopa; save(); }
     if (st.won || st.first === st.total || st.ok >= 10 || (st.m === "survival" && st.life > 0)) { sFan(); for (let k = 0; k < 6; k++) setTimeout(() => burst(80, Math.random() * innerWidth, innerHeight * 0.3), k * 180); }
   };
+
+  // ===================================================================
+  // 12.5 ドパスロット
+  // ===================================================================
+  // リールは左から「モード」「ルール」「倍率」。[値, 表示名, 出やすさ(重み)]
+  const MODES = [["normal", "ノーマル", 50], ["survival", "サバイバル", 25], ["boss", "ボス戦", 25]];
+  const RULES = [["none", "ふつう", 30], ["life1", "ライフ1", 10], ["calc", "計算だけ", 12], ["weak", "苦手だけ", 15], ["keep", "コンボ保護", 12], ["bonus", "ボーナス×2", 12], ["time", "制限時間", 9]];
+  const MULTS = [[1, 40], [2, 30], [3, 18], [5, 9], [10, 3]];
+  const RUSH_MULTS = [[5, 50], [10, 35], [20, 15]];   // ドパラッシュ中は倍率が高いものだけ
+  const TENJO = 30, RUSH_P = 1 / 12, RUSH_N = 3;      // 天井30回、ラッシュ突入は1/12、ラッシュは3回続く
+  // 名前つきの役(上から順に当てはまるか調べる)
+  const YAKU = [
+    [(t) => t.mult >= 20, "ドパ神降臨"],
+    [(t) => t.m === "boss" && t.rule === "life1", "背水の陣"],
+    [(t) => t.m === "survival" && t.rule === "keep", "不屈の魂"],
+    [(t) => t.rule === "weak" && t.mult >= 5, "弱点特攻"],
+    [(t) => t.rule === "calc" && t.mult >= 3, "計算マスター"],
+    [(t) => t.rule === "time" && t.mult >= 3, "タイムアタック"],
+    [(t) => t.mult >= 10, "激アツ"],
+    [(t) => t.mult >= 5, "アツい"],
+  ];
+  // 重みつきのくじ引き:重みの合計の中から乱数を引いて、どこに落ちたかで決める
+  const wpick = (list, w) => { let r = Math.random() * list.reduce((a, x) => a + w(x), 0); for (const x of list) { r -= w(x); if (r < 0) return x; } return list[list.length - 1]; };
+  const modeName = (k) => MODES.find((x) => x[0] === k)[1];
+  const ruleName = (k) => RULES.find((x) => x[0] === k)[1];
+  const yakuName = (t) => (YAKU.find(([f]) => f(t)) || [0, ""])[1];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  const roll = () => {
+    const inRush = S.rush > 0;
+    const enter = !inRush && (S.tenjo + 1 >= TENJO || Math.random() < RUSH_P);   // 天井に届いたら必ず突入
+    const m = wpick(MODES, (x) => x[2])[0];
+    const rule = wpick(RULES.filter((r) => !(m === "boss" && r[0] === "calc")), (x) => x[2])[0];   // 科目Bに計算問題の印はないので外す
+    const mult = enter ? 10 : wpick(inRush ? RUSH_MULTS : MULTS, (x) => x[1])[0];
+    return { m, rule, mult, enter };
+  };
+
+  let spinning = false;
+  const reels = () => [0, 1, 2].map((i) => $("#reel" + i));
+  const showTicket = (t) => {
+    const rs = reels();
+    rs[0].firstChild.textContent = modeName(t.m); rs[1].firstChild.textContent = ruleName(t.rule); rs[2].firstChild.textContent = "×" + t.mult;
+    rs[2].className = "reel" + (t.mult >= 5 ? " hot m" + Math.min(t.mult, 20) : "");
+    const name = yakuName(t);
+    $("#yaku").textContent = (name ? "「" + name + "」 " : "") + modeName(t.m) + " × " + ruleName(t.rule) + " × " + t.mult + "倍";
+  };
+  const renderSlot = () => {
+    $("#spins").textContent = "のこり " + S.spins + " 回";
+    $("#spin").disabled = spinning || S.spins <= 0;
+    $("#tenjo").textContent = S.rush > 0 ? "ドパラッシュ中! あと" + S.rush + "回" : "天井まで あと" + (TENJO - S.tenjo) + "回";
+    B.classList.toggle("rush", S.rush > 0);
+    $("#ticket").hidden = !S.ticket || spinning;
+    if (S.ticket && !spinning) showTicket(S.ticket);
+    else if (!spinning) $("#yaku").textContent = S.spins > 0 ? "" : "遊ぶとスピンが1回もらえる(毎日+1回も)";
+  };
+
+  const spin = async () => {
+    if (spinning || S.spins <= 0) return;
+    if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 音なし */ }
+    const t = roll();
+    spinning = true; S.spins--; S.ticket = null;
+    if (S.rush > 0) S.rush--;
+    if (t.enter) S.rush = RUSH_N;
+    S.tenjo = t.enter || t.mult >= 10 ? 0 : S.tenjo + 1;   // 激アツが出たら天井はリセット
+    save();
+    // 回している間は、天井やラッシュの表示を変えない(結果が先にバレないように)
+    $("#spins").textContent = "のこり " + S.spins + " 回"; $("#spin").disabled = true; $("#ticket").hidden = true; $("#yaku").textContent = "";
+    const rs = reels(), hot = t.mult >= 5;
+    const faces = [MODES.map((x) => x[1]), RULES.map((x) => x[1]), (t.enter || S.rush > 0 ? RUSH_MULTS : MULTS).map((x) => "×" + x[0])];
+    const final = [modeName(t.m), ruleName(t.rule), "×" + t.mult];
+    rs.forEach((r) => (r.className = "reel spin"));
+    // 回っている間は、絵柄を高速で入れ替えるだけ(本当の結果は最初に決めてある)
+    const iv = setInterval(() => {
+      rs.forEach((r, i) => { if (r.classList.contains("spin")) r.firstChild.textContent = faces[i][(Math.random() * faces[i].length) | 0]; });
+      tone(300 + Math.random() * 200, 0, 0.03, "square", 0.02);
+    }, 70);
+    const stopReel = (i) => {
+      rs[i].className = "reel stop" + (i === 2 && hot ? " hot m" + Math.min(t.mult, 20) : "");
+      rs[i].firstChild.textContent = final[i]; tone(500 + i * 150, 0, 0.08, "square", 0.06);
+    };
+    await wait(700); stopReel(0);
+    await wait(400); stopReel(1);
+    if (hot) {   // リーチ演出:最後のリールだけ長く回し、心臓の音を鳴らす
+      rs[2].classList.add("reach"); popup(t.enter ? "!?!?" : "リーチ!", "#ff2e88");
+      for (let k = 0; k < 8; k++) setTimeout(() => tone(110, 0, 0.09, "sine", 0.18), k * 250);
+      await wait(2000);
+    } else await wait(400);
+    clearInterval(iv); stopReel(2);
+    if (hot) { flash(); burst(120, innerWidth / 2, innerHeight * 0.3); sFan(); }
+    if (t.enter) {
+      popup("7 7 7", "#ffd23f"); popup("ドパラッシュ突入!!", "#ff2e88"); sBonus();
+      for (let k = 0; k < 6; k++) setTimeout(() => burst(90, Math.random() * innerWidth, innerHeight * 0.4), k * 160);
+    }
+    S.ticket = { m: t.m, rule: t.rule, mult: t.mult }; save();
+    spinning = false; renderSlot();
+  };
+  const playTicket = () => { const t = S.ticket; if (!t) return; S.ticket = null; save(); start(t.m, null, t); };
+
+  // 毎日はじめて開いたときに、スピンを1回プレゼント
+  if (S.spinDay !== today()) { if (S.spinDay) S.spins++; S.spinDay = today(); save(); }
 
   // ===================================================================
   // 13. 手書きメモ
@@ -633,6 +763,8 @@
   $("#again").onclick = () => start(st.m, st.given);
   $("#home").onclick = () => show("#title");
   $("#quit").onclick = () => end();
+  $("#spin").onclick = spin;
+  $("#ticket").onclick = playTicket;
   $("#anaOpen").onclick = () => { show("#analysis"); renderAnalysis(); };
   $("#anaBack").onclick = () => show("#title");
   $("#bgmBtn").onclick = () => { S.bgm = !S.bgm; save(); renderTitle(); };
