@@ -273,3 +273,11 @@ body.rush .slot { border-color: #fff; background: linear-gradient(120deg, #5a0a5
 #multLbl { color: var(--gold); font-weight: 700; }
 #timer { height: 8px; border-radius: 4px; background: #120e2a; overflow: hidden; margin: 6px 0; }
 #timer i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--ng), var(--gold)); }
+
+/* ===== あとで調べる印 ===== */
+.qhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+#flag { flex: none; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 2px solid var(--line); background: var(--panel2); font-size: 14px; font-weight: 700; color: var(--sub); }
+#flag[aria-pressed="true"] { border-color: var(--gold); background: #3a2a0a; color: var(--gold); }
+.wlist li.flagrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.wlist li.flagrow button { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 2px solid var(--ok); background: transparent; color: var(--ok); font-weight: 700; }
+.drill.sub { background: var(--line); }

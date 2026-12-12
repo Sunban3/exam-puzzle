@@ -106,6 +106,9 @@
     // 振り返りメモ:新しく書いた方
     out.notes = Object.assign({}, a.notes);
     if (isObj(b.notes)) for (const id in b.notes) { const x = out.notes[id], y = b.notes[id]; if (isObj(y) && (!x || (y.at || "") > (x.at || ""))) out.notes[id] = y; }
+    // あとで調べる印:最後に押した方(外したことも伝わるように、外した印も on:false で残している)
+    out.flags = Object.assign({}, a.flags);
+    if (isObj(b.flags)) for (const id in b.flags) { const x = out.flags[id], y = b.flags[id]; if (isObj(y) && (!x || (y.at || "") > (x.at || ""))) out.flags[id] = y; }
     // デイリークエスト:新しい日付の方。同じ日なら、クエストごとに進んでいる方
     if (isObj(b.quest) && Array.isArray(b.quest.list)) {
       const q = a.quest;

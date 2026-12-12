@@ -35,7 +35,7 @@
   const KEY = "dopa-fe:v1";
   // notes … 間違えた問題の振り返り { 問題id: { r:理由, t:メモ, at:日付 } }
   // spins … スロットを回せる回数 / tenjo … 天井までのカウント / rush … ドパラッシュの残り回数 / ticket … 出た役(まだ遊んでいない)
-  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {}, spins: 3, tenjo: 0, rush: 0, ticket: null, spinDay: "" };
+  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {}, flags: {}, spins: 3, tenjo: 0, rush: 0, ticket: null, spinDay: "" };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 保存が使えなくても遊べる */ }
   if (!S.v2) { S.n = "r"; S.v2 = true; }   // 問題数は「ランダム」を最初の設定にする(前に5/10/20を選んでいた人もいったんランダムへ)
   let applying = false;   // クラウドから合わせた記録を書き込んでいる最中(それ自体は「変更」として送り返さない)
@@ -144,6 +144,22 @@
   let tt = null;
   const toast = (t) => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("on"), 2200); };
   const flash = (red) => { const f = $("#flash"); f.classList.toggle("red", !!red); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go"); };
+  // ===== あとで調べる印 =====
+  // flags … { 問題id: { on:印がついているか, at:最後に押した日時 } }。外したときも消さずに on:false で残す
+  //         (クラウド同期で「外した」ことも新しい方として伝えるため)
+  const flagged = (q) => !!(S.flags[q.id] && S.flags[q.id].on);
+  const setFlag = (q, on) => { S.flags[q.id] = { on, at: new Date().toISOString() }; save(); };
+  const renderFlag = () => {
+    const b = $("#flag"), on = !!(st.cur && flagged(st.cur));
+    b.setAttribute("aria-pressed", String(on));
+    b.textContent = on ? "🔖 印あり" : "🔖 あとで調べる";
+  };
+  const toggleFlag = () => {
+    const q = st.cur; if (!q || $("#play").hidden) return;
+    const on = !flagged(q); setFlag(q, on); renderFlag();
+    toast(on ? "🔖 あとで調べるに入れました(自己分析で見られます)" : "印を外しました");
+    tone(on ? 1200 : 600, 0, 0.08, "triangle", 0.07);
+  };
   const stopTimer = () => { clearInterval(st.timerId); st.timerId = null; };
   const shake = () => { const w = $("#wrap"); w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake"); };
 
@@ -219,7 +235,8 @@
     $("#chips").querySelectorAll(".chip span").forEach((s, i) => (s.textContent = FIELDS[i]));
     document.querySelectorAll("[data-n]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.n === String(S.n))));
     const nw = Object.keys(S.rec).filter((id) => S.rec[id].w > 0).length;
-    $("#anaHint").textContent = nw ? "苦手 " + nw + "問・分野ごとの正解率・間違えた理由" : "分野ごとの正解率・間違えた理由";
+    const nf = Object.values(S.flags).filter((f) => f.on).length;
+    $("#anaHint").textContent = [nf ? "🔖 " + nf + "問" : "", nw ? "苦手 " + nw + "問" : "", "正解率・間違えた理由"].filter(Boolean).join("・");
     $("#bgmBtn").textContent = "BGM:" + (S.bgm ? "ON" : "OFF");
     $("#bgmBtn").setAttribute("aria-pressed", String(S.bgm));
   };
@@ -274,6 +291,8 @@
       : boss ? pick(srcB, BOSS_HP)
       : m === "survival" ? shuffle(srcA.slice()).slice(0, count)   // サバイバルは出る問題も完全にランダム
       : pick(srcA, count);
+    // ボス戦に問題を渡したとき(印の問題で特訓など)、HPを削りきれるように足りない分を足す
+    if (given && boss && list.length < BOSS_HP) list.push(...pick(QB.filter((q) => !list.includes(q)), BOSS_HP - list.length));
     const lives = mod.rule === "life1" ? 1 : m === "survival" ? 5 : 3;
     st = { m, given, queue: list.slice(), retry: new Set(), miss: [], dopa: 0, shown: 0, combo: 0, max: 0, ok: 0, first: 0, lv: 1, n: 0,
       total: list.length, lock: false, playing: true, bhp: BOSS_HP, life: lives, maxLife: lives, reflected: new Set(),
@@ -304,7 +323,8 @@
     st.lock = false; st.wasRust = isRust(field(q));
     st.wasDue = !!(S.rec[q.id] && S.rec[q.id].due <= today());
     if (!st.retry.has(q)) st.n++;
-    const mode = { boss: "ボス戦", normal: "ノーマル", survival: "サバイバル", drill: "苦手特訓" }[st.m];
+    const mode = { boss: "ボス戦", normal: "ノーマル", survival: "サバイバル", drill: "特訓" }[st.m];
+    renderFlag();
     $("#qno").textContent = [st.retry.has(q) ? "解き直し" : "第" + st.n + "問", yearLabel(q) + " 問" + q.no, field(q) + (st.wasRust ? "(サビ中)" : ""), st.wasDue ? "復習" : "", mode].filter(Boolean).join(" ・ ");
 
     const body = $("#qbody"); body.innerHTML = "";
@@ -719,6 +739,25 @@
       body.append(ul, drill);
     }
 
+    // --- あとで調べる(新しく印をつけた順) ---
+    const fl = ALL.filter(flagged).sort((a, b) => (S.flags[a.id].at < S.flags[b.id].at ? 1 : -1));
+    body.append(el("h3", "", "🔖 あとで調べる(" + fl.length + "問)"));
+    if (!fl.length) body.append(el("p", "note", "プレイ中に「🔖 あとで調べる」(Bキー)を押すと、ここにたまります。"));
+    else {
+      const ul = el("ul", "wlist");
+      fl.forEach((q) => {
+        const li = el("li", "flagrow"), txt = el("div", "", shortQ(q));
+        txt.append(el("small", "", yearLabel(q) + " 問" + q.no + " ・ " + field(q)));
+        const done = el("button", "", "調べた!");
+        done.onclick = () => { setFlag(q, false); toast("✔ 調べた!印を外しました"); tone(1000, 0, 0.1, "triangle", 0.07); renderAnalysis(); };
+        li.append(txt, done); ul.append(li);
+      });
+      body.append(ul);
+      const fa = fl.filter((q) => !q.code), fb = fl.filter((q) => q.code);
+      if (fa.length) { const b = el("button", "drill", "印の科目A " + fa.length + "問で特訓する"); b.onclick = () => start("drill", fa); body.append(b); }
+      if (fb.length) { const b = el("button", "drill sub", "印の科目B " + fb.length + "問でボス戦"); b.onclick = () => start("boss", fb.slice(0, BOSS_HP)); body.append(b); }
+    }
+
     // --- 振り返りメモ(新しい順) ---
     const memos = Object.entries(S.notes).filter(([id, n]) => BY_ID.has(id) && n.t && n.t.trim()).sort((a, b) => (a[1].at < b[1].at ? 1 : -1)).slice(0, 30);
     body.append(el("h3", "", "振り返りメモ"));
@@ -764,6 +803,7 @@
   $("#home").onclick = () => show("#title");
   $("#quit").onclick = () => end();
   $("#spin").onclick = spin;
+  $("#flag").onclick = toggleFlag;
   $("#ticket").onclick = playTicket;
   $("#anaOpen").onclick = () => { show("#analysis"); renderAnalysis(); };
   $("#anaBack").onclick = () => show("#title");
@@ -773,6 +813,7 @@
     if (memo.open) { if (e.key === "m" || e.key === "M" || e.key === "Escape") closeMemo(); return; }   // メモ中は答えない
     if ((e.key === "m" || e.key === "M") && !/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) { openMemo(); return; }
     if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;   // メモを書いている間はキー操作で答えない
+    if (e.key === "b" || e.key === "B") { toggleFlag(); return; }   // B = ブックマーク(あとで調べる)
     if (st.wait && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); return; }
     if (/^[0-9]$/.test(e.key)) answer(e.key === "0" ? 9 : +e.key - 1);   // 1〜9、0は10番目(科目Bの10択用)
   });
