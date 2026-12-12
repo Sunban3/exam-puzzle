@@ -303,6 +303,16 @@ body.rush .slot { border-color: #fff; background: linear-gradient(120deg, #5a0a5
 .tcomment.good { color: var(--gold); font-weight: 700; }
 .tmine { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #0a0818; }
 .tmine small { color: var(--sub); display: block; font-size: 12px; }
+/* なぞって覚える */
+.trace { margin: 10px 0; padding: 12px; border-radius: 12px; border: 2px dashed var(--gold); background: #0a0818; }
+.trace small { color: var(--sub); display: block; font-size: 12px; }
+.trace .tmodel { font-size: 20px; font-weight: 700; margin: 6px 0 10px; line-height: 1.5; }
+.trace input { width: 100%; box-sizing: border-box; font-size: 18px; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel2); color: inherit; }
+.trace.done { border-style: solid; border-color: var(--ok); }
+.trace.done input { border-color: var(--ok); }
+#ex .trace .tdone { display: block; margin-top: 8px; color: var(--ok); font-size: 20px; }
+details.tmore { margin: 8px 0; } details.tmore summary { cursor: pointer; color: var(--sub); }
+#ex #next.skip { opacity: .6; font-size: 14px; }
 .tchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
 .tchip { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; }
 .tchip.hit { background: #0f3d2c; color: var(--ok); } .tchip.miss { background: #4a1520; color: #ffb0b0; }

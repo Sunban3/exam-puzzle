@@ -476,13 +476,43 @@
   const typedBox = (t) => {
     const box = el("div", "tjudge " + t.verdict);
     if (t.ai) {
-      if (t.ai.comment) box.append(el("p", "tcomment", "🤖 " + t.ai.comment));
       if (t.ai.missing && t.ai.missing.length) { const row = el("div", "tchips"); t.ai.missing.forEach((m) => row.append(el("span", "tchip miss", "足りない:" + m))); box.append(row); }
     } else if (t.aiError) box.append(el("p", "tcomment", t.aiError === "limit" ? "🤖 今日のAI判定の上限に達したので、キーワードで判定しました" : "🤖 AIにつながらなかったので、キーワードで判定しました"));
     if (t.own) box.append(el("p", "tcomment good", "キーワードに頼らず、自分の言葉で説明できました!"));
     const mine = el("div", "tmine"); mine.append(el("small", "", "あなたの答え"), el("div", "", t.text)); box.append(mine);
     if (t.kw) { const row = el("div", "tchips"); t.kw.groups.forEach((g) => row.append(el("span", "tchip " + (g.hit ? "hit" : "miss"), (g.hit ? "✓ " : "✗ ") + g.word))); box.append(row); }
     if (aiLeft !== null && t.ai) box.append(el("small", "tleft", "今日のAI判定 のこり " + aiLeft + "回"));
+    return box;
+  };
+
+  // なぞって覚える。△✗のとき、AIの短い見本(なければデータの意味を短く切ったもの)を自分で打つ
+  // 途中の色つけやミス表示はなし。見本と同じになった瞬間に「できた!」で次へ
+  const norm = (s) => String(s).normalize("NFKC").toLowerCase().replace(/[\s。．.、，,]/g, "");
+  const modelOf = (q, t) => {
+    const m = t && t.ai && t.ai.model && t.ai.model.trim();
+    if (m) return m;
+    // AIがないときは意味の最初の1文。60字より長ければ、60字までの最後の「、」で切る
+    const s = (q.card.meanings[0] || "").split(/[。]/)[0];
+    if (s.length <= 60) return s;
+    const k = s.lastIndexOf("、", 60);
+    return k > 15 ? s.slice(0, k) : s.slice(0, 60);
+  };
+  const traceBox = (q) => {
+    const model = modelOf(q, st.typed), box = el("div", "trace");
+    box.append(el("small", "", "✍ 見本をなぞって覚えよう(同じになったら完成)"), el("div", "tmodel", model));
+    const inp = el("input"); inp.type = "text"; inp.autocomplete = "off"; inp.spellcheck = false; inp.placeholder = "ここに見本と同じように打つ";
+    box.append(inp);
+    const check = () => {
+      if (inp.disabled || norm(inp.value) !== norm(model)) return;
+      inp.disabled = true; box.classList.add("done");
+      box.append(el("b", "tdone", "できた!"));
+      st.dopa += 20000 * st.mult; hud(); save();
+      const r = inp.getBoundingClientRect(); burst(60, r.left + r.width / 2, r.top); sFan(); popup("できた! +2万ドパ", "#3dffa2");
+      setTimeout(go, 900);
+    };
+    inp.addEventListener("input", (e) => { if (!e.isComposing) check(); });
+    inp.addEventListener("compositionend", () => setTimeout(check, 0));   // 日本語入力は変換を確定したときに確かめる
+    setTimeout(() => inp.focus({ preventScroll: true }), 80);
     return box;
   };
 
@@ -564,12 +594,24 @@
     else if (q.kind === "term") { head.append(el("b", "", "おしい!")); head.append(" 正解は「" + q.choices[q.answer] + "」"); }
     else { head.append(el("b", "", "おしい!")); head.append(" 正解は " + (st.order.indexOf(q.answer) + 1) + "「" + q.choices[q.answer] + "」"); }
     ex.append(head);
-    if (q.typing && st.typed) ex.append(typedBox(st.typed));
     const why = EX[q.id] || q.point;
-    if (why) ex.append(el("div", "why", (q.code && !EX[q.id] ? "解き方のポイント：" : "") + why));
-    if (shuffled()) ex.append(el("div", "orig-note", "※ 選択肢はシャッフルしています。解説の番号は問題冊子の番号で、各選択肢の右下の札と対応しています"));
-    if (!ok) ex.append(reasonBox(q));
-    const btn = el("button", "", over || st.won ? "結果を見る(Enter)" : "次へ(Enter)"); btn.id = "next";
+    if (q.typing && st.typed) {
+      // 打ち込みはすっきり:AIのひとこと → (△✗なら)なぞる → 残りは「くわしく」にしまう
+      const c = st.typed.ai && st.typed.ai.comment;
+      if (c) ex.append(el("p", "tcomment", "🤖 " + c));
+      if (!ok) ex.append(traceBox(q));
+      const more = el("details", "tmore"); more.append(el("summary", "", "くわしく(意味・語源・自分の答え)"));
+      more.append(typedBox(st.typed));
+      if (why) more.append(el("div", "why", why));
+      if (!ok) more.append(reasonBox(q));
+      ex.append(more);
+    } else {
+      if (why) ex.append(el("div", "why", (q.code && !EX[q.id] ? "解き方のポイント：" : "") + why));
+      if (shuffled()) ex.append(el("div", "orig-note", "※ 選択肢はシャッフルしています。解説の番号は問題冊子の番号で、各選択肢の右下の札と対応しています"));
+      if (!ok) ex.append(reasonBox(q));
+    }
+    const btn = el("button", "", q.typing && !ok ? "とばす" : over || st.won ? "結果を見る(Enter)" : "次へ(Enter)"); btn.id = "next";
+    if (q.typing && !ok) btn.classList.add("skip");
     btn.onclick = go; ex.append(btn);
     st.wait = true; st.over = over || st.won;
     ex.scrollIntoView({ block: "nearest", behavior: "smooth" });
