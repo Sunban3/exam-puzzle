@@ -35,7 +35,7 @@
   const KEY = "dopa-fe:v1";
   // notes … 間違えた問題の振り返り { 問題id: { r:理由, t:メモ, at:日付 } }
   // spins … スロットを回せる回数 / tenjo … 天井までのカウント / rush … ドパラッシュの残り回数 / ticket … 出た役(まだ遊んでいない)
-  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {}, flags: {}, spins: 3, tenjo: 0, rush: 0, ticket: null, spinDay: "" };
+  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {}, flags: {}, spins: 3, tenjo: 0, rush: 0, ticket: null, spinDay: "", shuf: true };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 保存が使えなくても遊べる */ }
   if (!S.v2) { S.n = "r"; S.v2 = true; }   // 問題数は「ランダム」を最初の設定にする(前に5/10/20を選んでいた人もいったんランダムへ)
   let applying = false;   // クラウドから合わせた記録を書き込んでいる最中(それ自体は「変更」として送り返さない)
@@ -144,6 +144,14 @@
   let tt = null;
   const toast = (t) => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("on"), 2200); };
   const flash = (red) => { const f = $("#flash"); f.classList.toggle("red", !!red); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go"); };
+  // ===== 選択肢シャッフルの札 =====
+  const shuffled = () => st.order && st.order.some((v, pos) => v !== pos);   // 実際に並びが変わったか
+  // 答えたあと、各選択肢の右下に「解説の番号 3」の札を出す(解説は問題冊子の番号で書いてあるため)
+  const tagOrig = (q) => {
+    if (!shuffled()) return;
+    $("#opts").querySelectorAll(".op").forEach((b) => b.append(el("span", "orig", "解説の番号 " + (+b.dataset.i + 1))));
+  };
+
   // ===== あとで調べる印 =====
   // flags … { 問題id: { on:印がついているか, at:最後に押した日時 } }。外したときも消さずに on:false で残す
   //         (クラウド同期で「外した」ことも新しい方として伝えるため)
@@ -238,6 +246,8 @@
     const nf = Object.values(S.flags).filter((f) => f.on).length;
     $("#anaHint").textContent = [nf ? "🔖 " + nf + "問" : "", nw ? "苦手 " + nw + "問" : "", "正解率・間違えた理由"].filter(Boolean).join("・");
     $("#bgmBtn").textContent = "BGM:" + (S.bgm ? "ON" : "OFF");
+    $("#shufBtn").textContent = "選択肢シャッフル:" + (S.shuf ? "ON" : "OFF");
+    $("#shufBtn").setAttribute("aria-pressed", String(S.shuf));
     $("#bgmBtn").setAttribute("aria-pressed", String(S.bgm));
   };
 
@@ -351,11 +361,15 @@
       window.App.createTrace({ codeEl, tableEl }).reset(q.code);
     } else if (q.code) body.append(el("pre", "code", q.code));
 
-    // 選択肢はシャッフルせず、問題冊子と同じ順で 1〜n の番号をつける(過去問の解説の番号とそろえるため)
+    // 選択肢は毎回シャッフルする(位置で答えを覚えないように)。st.order[表示の位置] = 問題冊子での番号(0始まり)
+    // ボタンの data-i には冊子の番号を入れておくので、正誤判定や解説はそのまま冊子の番号で扱える
+    st.order = q.choices.map((_, i) => i);
+    if (S.shuf) shuffle(st.order);
     const box = $("#opts"); box.innerHTML = "";
-    q.choices.forEach((c, i) => {
+    st.order.forEach((i, pos) => {
+      const c = q.choices[i];
       const b = el("button", "op"); b.dataset.i = i;
-      b.append(el("span", "n", String(i + 1)));
+      b.append(el("span", "n", String(pos + 1)));
       const t = el("span");
       if (q.choiceImages && q.choiceImages[i]) { const im = el("img"); im.src = q.choiceImages[i].src || q.choiceImages[i]; im.alt = c; t.append(im); } else t.textContent = c;
       b.append(t); box.append(b);
@@ -381,12 +395,14 @@
     const q = st.cur;
     if (st.lock || !q || i >= q.choices.length) return;   // i が -1 のときは時間切れ
     st.lock = true; stopTimer();
-    const btns = $("#opts").children, boss = st.m === "boss", ok = i === q.answer;
-    const r = (btns[i] || $("#opts")).getBoundingClientRect(), x = r.left + r.width / 2, y = Math.min(r.top + r.height / 2, innerHeight - 40);
+    const btnOf = (k) => $("#opts").querySelector('[data-i="' + k + '"]');   // 冊子の番号からボタンを探す
+    const boss = st.m === "boss", ok = i === q.answer;
+    tagOrig(q);
+    const r = (btnOf(i) || $("#opts")).getBoundingClientRect(), x = r.left + r.width / 2, y = Math.min(r.top + r.height / 2, innerHeight - 40);
     mark(q, ok);
 
     if (ok) {
-      btns[i].classList.add("ok");
+      btnOf(i).classList.add("ok");
       st.combo++; st.max = Math.max(st.max, st.combo); st.ok++;
       const first = !st.retry.has(q); if (first) st.first++;
       const bonus = Math.random() < (st.rule === "bonus" ? 0.4 : 0.2);   // 20%で当たり(ルール「ボーナス×2」なら40%)
@@ -417,8 +433,8 @@
       if (boss) showEx(q, true, st.won);
       else setTimeout(next, (s >= 3 ? 900 : 650) + (st.ok % 3 === 0 ? 500 : 0));
     } else {
-      if (i >= 0) btns[i].classList.add("ng"); else popup("時間切れ!", "#ff5a5a");
-      btns[q.answer].classList.add("ok");
+      if (i >= 0) btnOf(i).classList.add("ng"); else popup("時間切れ!", "#ff5a5a");
+      btnOf(q.answer).classList.add("ok");
       if (st.rule === "keep") toast("コンボ保護! コンボはそのまま");   // ルール「コンボ保護」はミスしてもコンボが切れない
       else st.combo = 0;
       if (!st.miss.includes(q)) st.miss.push(q);
@@ -436,10 +452,11 @@
     const ex = $("#ex"); ex.hidden = false; ex.innerHTML = "";
     const head = el("div");
     if (ok) head.append(el("b", "good", "正解!"));
-    else { head.append(el("b", "", "おしい!")); head.append(" 正解は " + (q.answer + 1) + "「" + q.choices[q.answer] + "」"); }
+    else { head.append(el("b", "", "おしい!")); head.append(" 正解は " + (st.order.indexOf(q.answer) + 1) + "「" + q.choices[q.answer] + "」"); }
     ex.append(head);
     const why = EX[q.id] || q.point;
     if (why) ex.append(el("div", "why", (q.point && !EX[q.id] ? "解き方のポイント：" : "") + why));
+    if (shuffled()) ex.append(el("div", "orig-note", "※ 選択肢はシャッフルしています。解説の番号は問題冊子の番号で、各選択肢の右下の札と対応しています"));
     if (!ok) ex.append(reasonBox(q));
     const btn = el("button", "", over || st.won ? "結果を見る(Enter)" : "次へ(Enter)"); btn.id = "next";
     btn.onclick = go; ex.append(btn);
@@ -808,6 +825,7 @@
   $("#anaOpen").onclick = () => { show("#analysis"); renderAnalysis(); };
   $("#anaBack").onclick = () => show("#title");
   $("#bgmBtn").onclick = () => { S.bgm = !S.bgm; save(); renderTitle(); };
+  $("#shufBtn").onclick = () => { S.shuf = !S.shuf; save(); renderTitle(); };
   addEventListener("keydown", (e) => {
     if ($("#play").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     if (memo.open) { if (e.key === "m" || e.key === "M" || e.key === "Escape") closeMemo(); return; }   // メモ中は答えない
@@ -815,7 +833,10 @@
     if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;   // メモを書いている間はキー操作で答えない
     if (e.key === "b" || e.key === "B") { toggleFlag(); return; }   // B = ブックマーク(あとで調べる)
     if (st.wait && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); return; }
-    if (/^[0-9]$/.test(e.key)) answer(e.key === "0" ? 9 : +e.key - 1);   // 1〜9、0は10番目(科目Bの10択用)
+    if (/^[0-9]$/.test(e.key)) {   // 1〜9、0は10番目(科目Bの10択用)。押した番号は「表示の位置」なので冊子の番号に直す
+      const pos = e.key === "0" ? 9 : +e.key - 1;
+      if (st.order && pos < st.order.length) answer(st.order[pos]);
+    }
   });
   // クラウド同期をつなぐ。get で今の記録を渡し、set で合わせた記録を受け取って画面も描き直す
   if (window.DopaSync) {
