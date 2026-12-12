@@ -6,7 +6,7 @@
   <title>ドパ基本情報</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/dopa.css?v=2026-12-12.59">
+  <link rel="stylesheet" href="css/dopa.css?v=2026-12-12.62">
 </head>
 <body class="s0">
   <canvas id="fx"></canvas>
@@ -31,13 +31,13 @@
       </div>
       <div class="modes">
         <button class="mode" data-m="normal"><b>ノーマル</b><span id="normal-desc">科目A。ミスしてもドパは減らない。復習の時期が来た問題とサビた分野から優先して出る。</span></button>
-        <button class="mode" data-m="survival"><b>サバイバル</b><span>科目Aから無限に出題。1ミスで終了。</span></button>
+        <button class="mode" data-m="survival"><b>サバイバル</b><span>科目Aからランダムに10〜30問。ライフは♥5つ、5回ミスで終了。</span></button>
         <button class="mode boss" data-m="boss"><b>ボス戦</b><span>科目B。3問当てればボス撃破。ライフは3つ。</span></button>
       </div>
       <button class="ana-open" id="anaOpen">自己分析<span id="anaHint"></span></button>
       <div class="set">
         <span>ノーマルの問題数</span>
-        <button data-n="5">5問</button><button data-n="10">10問</button><button data-n="20">20問</button>
+        <button data-n="r">ランダム</button><button data-n="5">5問</button><button data-n="10">10問</button><button data-n="20">20問</button>
         <button id="bgmBtn"></button>
       </div>
       <div class="blk"><h3>きょうのクエスト <small id="qdate"></small></h3><div class="qs" id="quests"></div></div>
@@ -65,6 +65,7 @@
         </div>
         <div id="dmg"></div>
       </div>
+      <div id="slife" hidden></div>
       <div id="qno"></div>
       <div id="qbody"></div>
       <div id="opts"></div>
@@ -97,25 +98,34 @@
     </footer>
   </div>
 
+  <!-- 手書きメモ(画面全体をおおう。開いている間は後ろのボタンを押せない) -->
+  <button id="memoBtn" hidden>✎ メモ</button>
+  <div id="memo" hidden><canvas id="mcv"></canvas></div>
+  <div id="mbar" hidden>
+    <button data-tool="pen" aria-pressed="true">ペン</button>
+    <button data-tool="eraser" aria-pressed="false">消しゴム</button>
+    <button id="mclear">全部消す</button>
+    <button id="mclose">閉じる(M)</button>
+  </div>
   <div id="pop"></div>
   <div id="flash"></div>
   <div id="toast"></div>
   <div id="fv">FEVER!!</div>
 
   <!-- 問題データ(前のアプリと同じファイルを使う) -->
-  <script src="data/fe-r05.js?v=2026-12-12.59"></script>
-  <script src="data/fe-r06.js?v=2026-12-12.59"></script>
-  <script src="data/fe-r07.js?v=2026-12-12.59"></script>
-  <script src="data/fe-r08.js?v=2026-12-12.59"></script>
-  <script src="data/fe-r01a.js?v=2026-12-12.59"></script>
-  <script src="data/fe-h31s.js?v=2026-12-12.59"></script>
-  <script src="data/fe-h30a.js?v=2026-12-12.59"></script>
-  <script src="data/fe-h30s.js?v=2026-12-12.59"></script>
-  <script src="data/fe-sa.js?v=2026-12-12.59"></script>
-  <script src="data/explanations.js?v=2026-12-12.59"></script>
-  <script src="data/fe-b.js?v=2026-12-12.59"></script>
-  <script src="data/fe-b-sample.js?v=2026-12-12.59"></script>
+  <script src="data/fe-r05.js?v=2026-12-12.62"></script>
+  <script src="data/fe-r06.js?v=2026-12-12.62"></script>
+  <script src="data/fe-r07.js?v=2026-12-12.62"></script>
+  <script src="data/fe-r08.js?v=2026-12-12.62"></script>
+  <script src="data/fe-r01a.js?v=2026-12-12.62"></script>
+  <script src="data/fe-h31s.js?v=2026-12-12.62"></script>
+  <script src="data/fe-h30a.js?v=2026-12-12.62"></script>
+  <script src="data/fe-h30s.js?v=2026-12-12.62"></script>
+  <script src="data/fe-sa.js?v=2026-12-12.62"></script>
+  <script src="data/explanations.js?v=2026-12-12.62"></script>
+  <script src="data/fe-b.js?v=2026-12-12.62"></script>
+  <script src="data/fe-b-sample.js?v=2026-12-12.62"></script>
   <!-- ゲーム本体 -->
-  <script src="js/dopa.js?v=2026-12-12.59"></script>
+  <script src="js/dopa.js?v=2026-12-12.62"></script>
 </body>
 </html>

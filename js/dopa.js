@@ -36,6 +36,7 @@
   // notes … 間違えた問題の振り返り { 問題id: { r:理由, t:メモ, at:日付 } }
   let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {} };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 保存が使えなくても遊べる */ }
+  if (!S.v2) { S.n = "r"; S.v2 = true; }   // 問題数は「ランダム」を最初の設定にする(前に5/10/20を選んでいた人もいったんランダムへ)
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 何もしない */ } };
   let st = {};   // 今のプレイの状態
 
@@ -209,7 +210,7 @@
       return `<div class="chip ${cls}"><span></span><small>${sub}</small></div>`;
     }).join("");
     $("#chips").querySelectorAll(".chip span").forEach((s, i) => (s.textContent = FIELDS[i]));
-    document.querySelectorAll("[data-n]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.n === S.n)));
+    document.querySelectorAll("[data-n]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.n === String(S.n))));
     const nw = Object.keys(S.rec).filter((id) => S.rec[id].w > 0).length;
     $("#anaHint").textContent = nw ? "苦手 " + nw + "問・分野ごとの正解率・間違えた理由" : "分野ごとの正解率・間違えた理由";
     $("#bgmBtn").textContent = "BGM:" + (S.bgm ? "ON" : "OFF");
@@ -218,7 +219,8 @@
 
   const show = (id) => {
     for (const s of ["#title", "#play", "#result", "#analysis"]) $(s).hidden = s !== id;
-    $("#hud").hidden = $("#meter").hidden = id !== "#play";
+    $("#hud").hidden = $("#meter").hidden = $("#memoBtn").hidden = id !== "#play";
+    if (id !== "#play") closeMemo();
     if (id === "#title") { pq = []; renderTitle(); }   // タイトルに戻ったら、出し残しのポップアップは捨てる
     scrollTo(0, 0);
   };
@@ -249,9 +251,15 @@
   const start = (m, given) => {
     if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 音なしで続ける */ }
     const boss = m === "boss";
-    const list = given ? shuffle(given.slice()) : boss ? pick(QB, BOSS_HP) : m === "survival" ? shuffle(QA.slice()) : pick(QA, S.n);
+    const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));   // a以上b以下の整数をランダムに
+    const count = m === "survival" ? rnd(10, 30) : S.n === "r" ? rnd(5, 15) : S.n;
+    const list = given ? shuffle(given.slice())
+      : boss ? pick(QB, BOSS_HP)
+      : m === "survival" ? shuffle(QA.slice()).slice(0, count)   // サバイバルは出る問題も完全にランダム
+      : pick(QA, count);
+    const lives = m === "survival" ? 5 : 3;
     st = { m, given, queue: list.slice(), retry: new Set(), miss: [], dopa: 0, shown: 0, combo: 0, max: 0, ok: 0, first: 0, lv: 1, n: 0,
-      total: list.length, lock: false, playing: true, bhp: BOSS_HP, life: 3, reflected: new Set() };
+      total: list.length, lock: false, playing: true, bhp: BOSS_HP, life: lives, maxLife: lives, reflected: new Set() };
     $("#bossp").hidden = !boss;
     $("#bsvg").classList.remove("dead", "hit");
     $("#bsvg").style.filter = "hue-rotate(" + (S.wins * 70) % 360 + "deg)";   // 倒すたびにボスの色が変わる
@@ -260,6 +268,7 @@
     show("#play"); next();
     clearTimeout(bgmT); beat = 0; bgm();
     if (boss) { popup("BOSS BATTLE", "#ff2e88"); tone(80, 0, 0.6, "sawtooth", 0.12); }
+    else if (!given && (m === "survival" || S.n === "r")) { popup("今回は" + list.length + "問!", "#22e6ff"); sFan(); }
   };
   const stage = () => Math.min(5, Math.floor((st.ok || 0) / 2));   // 演出の段階は「正解数」で決まる → ミスしても下がらない
   const cls = () => "s" + stage() + (st.combo >= 5 ? " fever" : "") + (st.m === "boss" ? " bossbg" : "");
@@ -271,6 +280,7 @@
   const next = () => {
     if (!st.queue.length) return end();
     const q = (st.cur = st.queue.shift());
+    clearMemo();
     st.lock = false; st.wasRust = isRust(field(q));
     st.wasDue = !!(S.rec[q.id] && S.rec[q.id].due <= today());
     if (!st.retry.has(q)) st.n++;
@@ -348,10 +358,11 @@
       btns[i].classList.add("ng"); btns[q.answer].classList.add("ok");
       st.combo = 0; if (!st.miss.includes(q)) st.miss.push(q);
       B.className = cls(); sNg();
-      if (boss) { st.life--; flash(true); shake(); popup(st.life > 0 ? "ダメージを受けた!" : "やられた…", "#ff5a5a"); }
-      if (st.m !== "survival") { st.retry.add(q); st.queue.push(q); }   // 間違えた問題は最後にもう一度出す
+      const lifeMode = boss || st.m === "survival";
+      if (lifeMode) { st.life--; flash(true); shake(); popup(st.life > 0 ? (boss ? "ダメージを受けた!" : "ミス! のこり♥" + st.life) : "力尽きた…", "#ff5a5a"); }
+      if (st.m !== "survival") { st.retry.add(q); st.queue.push(q); }   // ノーマル・ボスは、間違えた問題を最後にもう一度出す
       save(); hud();
-      showEx(q, false, st.m === "survival" || (boss && st.life <= 0));
+      showEx(q, false, lifeMode && st.life <= 0);
     }
   };
 
@@ -400,10 +411,12 @@
 
   const hud = () => {
     $("#combo").textContent = st.combo; $("#lv").textContent = "LV " + st.lv;
-    $("#left").textContent = st.m === "boss" ? "HP " + Math.max(0, st.bhp) : st.m === "survival" ? "∞" : st.queue.length + (st.wait ? 0 : 1);
+    $("#left").textContent = st.m === "boss" ? "HP " + Math.max(0, st.bhp) : st.queue.length + (st.wait ? 0 : 1);
     $("#meter i").style.width = Math.min(100, (st.combo / 15) * 100) + "%";
     $("#bhp i").style.width = (Math.max(0, st.bhp) / BOSS_HP) * 100 + "%";
-    $("#hearts").textContent = "♥".repeat(Math.max(0, st.life)) + "♡".repeat(3 - Math.max(0, st.life));
+    const hearts = "♥".repeat(Math.max(0, st.life)) + "♡".repeat(st.maxLife - Math.max(0, st.life));
+    $("#hearts").textContent = hearts;
+    $("#slife").hidden = st.m !== "survival"; $("#slife").textContent = hearts;
   };
 
   // ===================================================================
@@ -413,10 +426,10 @@
     st.playing = false; st.wait = false; clearTimeout(bgmT);
     B.className = "s0"; show("#result");
     const boss = st.m === "boss", answered = st.n || 1;
-    $("#rt").textContent = boss ? (st.won ? "ボス撃破!!" : "ボスに負けた…") : st.m === "survival" ? st.ok + "問連続でストップ" : st.first === st.total ? "全問一発正解!" : "クリア!";
+    $("#rt").textContent = boss ? (st.won ? "ボス撃破!!" : "ボスに負けた…") : st.m === "survival" ? (st.life > 0 ? "サバイバル突破!" : st.ok + "問正解で力尽きた…") : st.first === st.total ? "全問一発正解!" : "クリア!";
     $("#r1").textContent = fmt(st.dopa); $("#r2").textContent = st.max;
     $("#r3").textContent = Math.round((st.first / answered) * 100) + "%";
-    $("#r4").textContent = st.ok + " / " + (st.m === "survival" ? st.n : st.total);
+    $("#r4").textContent = st.ok + " / " + st.total;
     const wk = $("#wk"); wk.innerHTML = "";
     if (st.miss.length) {
       wk.append(el("div", "", "間違えた問題(次から優先して復習に出ます)")); wk.firstChild.style.fontWeight = "700";
@@ -425,11 +438,65 @@
       wk.append(ul);
     }
     if (st.dopa > (S.best || 0)) { S.best = st.dopa; save(); }
-    if (st.won || st.first === st.total || st.ok >= 10) { sFan(); for (let k = 0; k < 6; k++) setTimeout(() => burst(80, Math.random() * innerWidth, innerHeight * 0.3), k * 180); }
+    if (st.won || st.first === st.total || st.ok >= 10 || (st.m === "survival" && st.life > 0)) { sFan(); for (let k = 0; k < 6; k++) setTimeout(() => burst(80, Math.random() * innerWidth, innerHeight * 0.3), k * 180); }
   };
 
   // ===================================================================
-  // 13. 自己分析
+  // 13. 手書きメモ
+  // ===================================================================
+  // 画面全体(ページの高さぶん)を半透明のキャンバスでおおう。問題を透かして見ながら書ける
+  // キャンバスがページの上に乗っているので、メモを閉じるまで後ろのボタンは押せない
+  // ページと一緒にスクロールするので、書いた線は問題文の位置からずれない
+  const memo = { open: false, pen: false, tool: "pen", draw: false, x: 0, y: 0 };
+  const mv = $("#memo"), mc = $("#mcv"), mx = mc.getContext("2d");
+  const DPR = Math.min(2, devicePixelRatio || 1);   // 高解像度の画面でも重くなりすぎないよう2倍まで
+  const sizeMemo = () => {
+    const w = document.documentElement.clientWidth, h = document.documentElement.scrollHeight;
+    if (mc.width === Math.round(w * DPR) && mc.height === Math.round(h * DPR)) return;
+    const old = document.createElement("canvas"); old.width = mc.width; old.height = mc.height;
+    if (mc.width && mc.height) old.getContext("2d").drawImage(mc, 0, 0);   // 大きさを変える前の絵を写しておく
+    mc.width = Math.round(w * DPR); mc.height = Math.round(h * DPR);
+    mc.style.width = w + "px"; mc.style.height = h + "px"; mv.style.height = h + "px";
+    if (old.width && old.height) mx.drawImage(old, 0, 0);
+  };
+  const openMemo = () => {
+    if (memo.open || $("#play").hidden) return;
+    memo.open = true; mv.hidden = false; $("#mbar").hidden = false; $("#memoBtn").hidden = true;
+    sizeMemo();
+  };
+  const closeMemo = () => {
+    memo.open = false; memo.draw = false; mv.hidden = true; $("#mbar").hidden = true;
+    $("#memoBtn").hidden = $("#play").hidden;
+  };
+  const clearMemo = () => mx.clearRect(0, 0, mc.width, mc.height);
+  const setTool = (t) => { memo.tool = t; document.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === t))); };
+
+  mc.addEventListener("pointerdown", (e) => {
+    // ペンを1回でも使ったら、指はスクロール用にする(書いている手のひらが当たっても線にならない)
+    if (e.pointerType === "pen" && !memo.pen) { memo.pen = true; mc.style.touchAction = "pan-x pan-y"; }
+    if (e.pointerType === "touch" && memo.pen) return;
+    memo.draw = true; memo.x = e.offsetX; memo.y = e.offsetY;
+    mc.setPointerCapture(e.pointerId);
+    line(e.offsetX + 0.01, e.offsetY);   // 点だけ打ったときも見えるように
+  });
+  mc.addEventListener("pointermove", (e) => { if (memo.draw) line(e.offsetX, e.offsetY); });
+  const stop = () => (memo.draw = false);
+  mc.addEventListener("pointerup", stop); mc.addEventListener("pointercancel", stop);
+  const line = (x, y) => {
+    const er = memo.tool === "eraser";
+    mx.globalCompositeOperation = er ? "destination-out" : "source-over";   // 消しゴムは「描いた所を透明にする」描き方
+    mx.strokeStyle = "#ffe66d"; mx.lineWidth = (er ? 28 : 3) * DPR; mx.lineCap = mx.lineJoin = "round";
+    mx.beginPath(); mx.moveTo(memo.x * DPR, memo.y * DPR); mx.lineTo(x * DPR, y * DPR); mx.stroke();
+    memo.x = x; memo.y = y;
+  };
+  $("#memoBtn").onclick = openMemo;
+  $("#mclose").onclick = closeMemo;
+  $("#mclear").onclick = clearMemo;
+  document.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
+  addEventListener("resize", () => { if (memo.open) sizeMemo(); });
+
+  // ===================================================================
+  // 14. 自己分析
   // ===================================================================
   const MIN = 5, STRONG = 0.8, WEAK = 0.6;   // 判定には5回以上の解答が必要。80%以上で得意、60%未満で苦手
   const pct = (c, a) => (a ? Math.round((c / a) * 100) : 0);
@@ -523,10 +590,10 @@
   };
 
   // ===================================================================
-  // 14. 操作
+  // 15. 操作
   // ===================================================================
   document.querySelectorAll(".mode").forEach((b) => (b.onclick = () => start(b.dataset.m)));
-  document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.n = +b.dataset.n; save(); renderTitle(); }));
+  document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.n = b.dataset.n === "r" ? "r" : +b.dataset.n; save(); renderTitle(); }));
   $("#opts").addEventListener("click", (e) => { const b = e.target.closest(".op"); if (b) answer(+b.dataset.i); });
   $("#again").onclick = () => start(st.m, st.given);
   $("#home").onclick = () => show("#title");
@@ -536,6 +603,8 @@
   $("#bgmBtn").onclick = () => { S.bgm = !S.bgm; save(); renderTitle(); };
   addEventListener("keydown", (e) => {
     if ($("#play").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (memo.open) { if (e.key === "m" || e.key === "M" || e.key === "Escape") closeMemo(); return; }   // メモ中は答えない
+    if ((e.key === "m" || e.key === "M") && !/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) { openMemo(); return; }
     if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;   // メモを書いている間はキー操作で答えない
     if (st.wait && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); return; }
     if (/^[0-9]$/.test(e.key)) answer(e.key === "0" ? 9 : +e.key - 1);   // 1〜9、0は10番目(科目Bの10択用)
