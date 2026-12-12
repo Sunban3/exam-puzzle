@@ -300,7 +300,8 @@
     return box;
   }
 
-  window.App.sync = { card, sync, login, logout, isLoggedIn: () => Boolean(session()) };
+  // token と KEY は、AI判定(js/terms.js)がログインの入館証つきで Edge Function を呼ぶのに使う
+  window.App.sync = { card, sync, login, logout, isLoggedIn: () => Boolean(session()), token, key: KEY, url: URL_BASE };
 
   // 開いたときに1回合わせる(画面が出てから)
   if (session()) setTimeout(sync, 0);

@@ -1843,3 +1843,14 @@ body.buddy-on { padding-bottom: 96px; }
 /* ===== 問題の解説 ===== */
 .explain { border-left: 4px solid var(--accent); padding-left: 10px; }
 .explain-text { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.7; }
+
+/* ===== 用語カード：AI判定 ===== */
+.term-ai { padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.term-ai.ok { border-color: var(--ok); }
+.term-ai.partial { border-color: #d9a400; }
+.term-ai.ng { border-color: var(--ng); }
+.term-ai-verdict { margin: 0 0 4px; font-weight: 800; font-size: 1.05rem; }
+.term-ai.ok .term-ai-verdict { color: var(--ok); }
+.term-ai.partial .term-ai-verdict { color: #b88a00; }
+.term-ai.ng .term-ai-verdict { color: var(--ng); }
+.term-ai-comment { margin: 0 0 6px; }

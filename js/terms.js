@@ -82,6 +82,42 @@
     return { text, groups, hits, need, ok: t !== "" && hits >= need };
   }
 
+  // ===== AI判定(ログインしているときだけ) =====
+  // Supabase の Edge Function(supabase/functions/judge-term)に、用語・正しい意味・打った答えを送る
+  // APIキーはサーバー側にだけあるので、ここではログインの入館証(access token)を付けて呼ぶだけ
+  // AIが使えないとき(ログインしていない・オフライン・上限・エラー)は null か { error } を返し、キーワード判定を使う
+  const AI_TIMEOUT = 12000;
+  // sync.js はこのファイルより後で読み込まれるので、最初の表示ではログイン状態を直接見る
+  const aiReady = () => (window.App.sync ? window.App.sync.isLoggedIn() : Boolean(storage.get("exam-puzzle:sync-session"))) && navigator.onLine !== false;
+  async function aiJudge(card, text) {
+    const sync = window.App.sync;
+    if (!aiReady() || !text.trim()) return null;
+    let s;
+    try { s = await sync.token(); } catch { return { error: "network" }; }
+    if (!s) return null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), AI_TIMEOUT);
+    try {
+      const res = await fetch(`${sync.url}/functions/v1/judge-term`, {
+        method: "POST",
+        signal: ctrl.signal,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.access}`, apikey: sync.key },
+        body: JSON.stringify({ term: card.term, meaning: card.meanings.join(" ／ "), keywords: (keywordsOf(card) || []).map((w) => w[0]), answer: text }),
+      });
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j || !["ok", "partial", "ng"].includes(j.verdict)) return { error: (j && j.error) || String(res.status) };
+      return {
+        verdict: j.verdict,
+        comment: String(j.comment || ""),
+        missing: Array.isArray(j.missing) ? j.missing.map(String).slice(0, 3) : [],
+      };
+    } catch {
+      return { error: "network" };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   // ジャンルで絞り込んだカード(打ち込みモードでは、キーワードがあるものだけ)
   const pick = () => all.filter((c) => filter.matches(c) && (!typing() || keywordsOf(c)));
   let cards = pick();
@@ -143,6 +179,8 @@
     card: null,
     judged: null, // まだ押していなければ null。押したら true(わかる) / false(わからない)
     typed: null,  // 打ち込みモードで答え合わせした結果(grade の返り値)
+    ai: null,     // AI判定の結果 { verdict, missing, comment } か、できなかったとき { error }
+    checking: false, // AIの返事を待っている間
   };
 
   // 打ち込みは「用語 → 意味」だけ(意味を打つモードなので)
@@ -193,7 +231,7 @@
     const inGenre = all.filter((c) => filter.matches(c));
     const ready = inGenre.filter((c) => keywordsOf(c)).length;
     el.modeNote.textContent = typing()
-      ? `意味のキーワードを打って Enter で答え合わせ。${ready < inGenre.length ? `キーワードが入っている用語 ${ready}語 から出します` : "キーワードが半分以上入っていれば「わかる」です"}`
+      ? `意味を打って Enter で答え合わせ。${aiReady() ? "ログイン中なので、AIが意味で判定します(自分の言葉でOK)。" : "ログインするとAIが意味で判定します。今はキーワードが半分以上入っていれば「わかる」です。"}${ready < inGenre.length ? `キーワードが入っている用語 ${ready}語 から出します` : ""}`
       : "";
     el.modeNote.hidden = !typing();
   }
@@ -224,7 +262,7 @@
   }
 
   function show(card) {
-    Object.assign(state, { card, judged: null, typed: null });
+    Object.assign(state, { card, judged: null, typed: null, ai: null, checking: false });
     const typeMode = typing() && Boolean(keywordsOf(card));
     const reverse = direction() === "meaning";
     el.tag.textContent = card.tag;
@@ -247,12 +285,24 @@
   }
 
   // 打ち込みモードの答え合わせ
-  function check() {
-    if (state.judged !== null) return;
-    state.typed = grade(state.card, el.input.value);
+  async function check() {
+    if (state.judged !== null || state.checking) return;
+    const card = state.card, text = el.input.value;
+    state.typed = grade(card, text);   // キーワード判定は、AIが使えないときの代わりと、参考の表示に使う
     el.input.disabled = true;
+    if (aiReady() && text.trim()) {
+      state.checking = true;
+      const keys = el.keys.textContent;
+      el.keys.textContent = "🤖 AIが判定中…";
+      const ai = await aiJudge(card, text);
+      state.checking = false;
+      el.keys.textContent = keys;
+      if (state.card !== card) return;   // 待っている間に次のカードへ進んでいたら、何もしない
+      state.ai = ai;
+    }
     el.type.hidden = true;
-    judge(state.typed.ok);
+    const useAi = state.ai && !state.ai.error;
+    judge(useAi ? state.ai.verdict === "ok" : state.typed.ok);   // △(partial)は「わからない」扱い。合っていたら「わかってた」で直せる
   }
 
   // 答え合わせで「わからない」になったけれど、本当は分かっていた(言い換えが登録されていなかったなど)
@@ -361,13 +411,36 @@
     }
     nodes.push(verdict);
 
+
+    // AI判定の結果(◯ 合っている ／ △ おしい ／ ✗ ちがう と、ひとことコメント)
+    if (state.ai) {
+      const box = make("div", "term-ai");
+      if (state.ai.error) {
+        const why = state.ai.error === "limit" ? "今日のAI判定の上限に達しました" : "AIにつながりませんでした";
+        box.append(make("p", "term-section", `🤖 ${why}。キーワードで判定しています`));
+      } else {
+        const v = state.ai.verdict;
+        box.classList.add(v);
+        box.append(make("p", "term-section", "🤖 AIの判定"));
+        box.append(make("p", "term-ai-verdict", { ok: "◯ 合っています", partial: "△ おしい", ng: "✗ ちがいます" }[v]));
+        if (state.ai.comment) box.append(make("p", "term-ai-comment", state.ai.comment));
+        if (state.ai.missing.length) {
+          const row = make("p", "term-kw-row");
+          state.ai.missing.forEach((m) => row.append(make("span", "term-kw miss", `足りない：${m}`)));
+          box.append(row);
+        }
+      }
+      nodes.push(box);
+    }
+
     // わからなかったときは、打ち直しの欄(キーボードのある PC で、キーワードがある用語だけ)
     if (state.judged === false && canType && keywordsOf(c)) nodes.push(retypeBox(c));
 
     // 打ち込みモード：打った文と、キーワードが入っていたか(緑 ✓ ／ 赤 ✗)
     if (state.typed) {
       const box = make("div", "term-typed");
-      box.append(make("p", "term-section", `あなたの答え（キーワード ${state.typed.hits} / ${state.typed.groups.length}、${state.typed.need}個で合格）`));
+      const how = state.ai && !state.ai.error ? "参考" : `${state.typed.need}個で合格`;
+      box.append(make("p", "term-section", `あなたの答え（キーワード ${state.typed.hits} / ${state.typed.groups.length}、${how}）`));
       box.append(make("p", "term-typed-text", state.typed.text.trim() || "（空のまま）"));
       const row = make("p", "term-kw-row");
       state.typed.groups.forEach((g) => row.append(make("span", `term-kw ${g.hit ? "hit" : "miss"}`, `${g.hit ? "✓" : "✗"} ${g.word}`)));
