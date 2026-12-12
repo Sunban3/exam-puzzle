@@ -13,12 +13,17 @@
   const QB = window.KAMOKU_B || [];                                                 // 科目B
   const EX = window.EXPLANATIONS || {};
 
+  const T = window.DopaTerms || { cards: [] };   // 用語カード(js/dopa-terms.js)
+  const canType = !window.matchMedia || !window.matchMedia("(hover: none)").matches;   // キーボードのある端末か(打ち込みはPC向け)
+
   // 分野は tag の「：」の後ろ(例: "テクノロジ：セキュリティ" → "セキュリティ")
   const field = (q) => (q.tag || "").split("：")[1] || "その他";
   const FIELDS = [...new Set(QA.map(field))];
 
   // 年度の表示名
   const YEAR = { R5: "令和5年度", R6: "令和6年度", R7: "令和7年度", R8: "令和8年度", R1A: "令和元年度秋期", R01A: "令和元年度秋期", H31S: "平成31年度春期", H30A: "平成30年度秋期", H30S: "平成30年度春期", SA: "サンプル問題", SB: "科目Bサンプル問題", SBS: "科目Bサンプル問題セット" };
+  // 問題の出どころの表示。用語カードは「用語「○○」」
+  const qLabel = (q) => (q.kind === "term" ? "用語「" + T.frontTerm(q.card.term) + "」" : yearLabel(q) + " 問" + q.no);
   const yearLabel = (q) => {
     const y = String(q.year || "");
     if (YEAR[y]) return YEAR[y];
@@ -35,7 +40,7 @@
   const KEY = "dopa-fe:v1";
   // notes … 間違えた問題の振り返り { 問題id: { r:理由, t:メモ, at:日付 } }
   // spins … スロットを回せる回数 / tenjo … 天井までのカウント / rush … ドパラッシュの残り回数 / ticket … 出た役(まだ遊んでいない)
-  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {}, flags: {}, spins: 3, tenjo: 0, rush: 0, ticket: null, spinDay: "", shuf: true };
+  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {}, flags: {}, spins: 3, tenjo: 0, rush: 0, ticket: null, spinDay: "", shuf: true, tmode: "" };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 保存が使えなくても遊べる */ }
   if (!S.v2) { S.n = "r"; S.v2 = true; }   // 問題数は「ランダム」を最初の設定にする(前に5/10/20を選んでいた人もいったんランダムへ)
   let applying = false;   // クラウドから合わせた記録を書き込んでいる最中(それ自体は「変更」として送り返さない)
@@ -145,7 +150,7 @@
   const toast = (t) => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("on"), 2200); };
   const flash = (red) => { const f = $("#flash"); f.classList.toggle("red", !!red); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go"); };
   // ===== 選択肢シャッフルの札 =====
-  const shuffled = () => st.order && st.order.some((v, pos) => v !== pos);   // 実際に並びが変わったか
+  const shuffled = () => !(st.cur && st.cur.kind === "term") && st.order && st.order.some((v, pos) => v !== pos);   // 実際に並びが変わったか(用語は解説に番号がないので札はいらない)
   // 答えたあと、各選択肢の右下に「解説の番号 3」の札を出す(解説は問題冊子の番号で書いてあるため)
   const tagOrig = (q) => {
     if (!shuffled()) return;
@@ -185,6 +190,8 @@
     { t: "復習の問題を3問正解", goal: 3, ev: "review" },
     { t: "サビた分野を1問みがく", goal: 1, ev: "rust" },
     { t: "間違えた理由を2回つける", goal: 2, ev: "reflect" },
+    { t: "用語を自分の言葉で3つ説明する", goal: 3, ev: "explain" },
+    { t: "用語モードで5問正解", goal: 5, ev: "ok:term" },
   ];
 
   // 間違えた理由と、多かったときのアドバイス(前のアプリの自己分析と同じ分け方)
@@ -247,6 +254,9 @@
     $("#anaHint").textContent = [nf ? "🔖 " + nf + "問" : "", nw ? "苦手 " + nw + "問" : "", "正解率・間違えた理由"].filter(Boolean).join("・");
     $("#bgmBtn").textContent = "BGM:" + (S.bgm ? "ON" : "OFF");
     $("#shufBtn").textContent = "選択肢シャッフル:" + (S.shuf ? "ON" : "OFF");
+    $("#tmodeBtn").hidden = !canType;   // キーボードのない端末は4択だけ
+    $("#tmodeBtn").textContent = "用語の答え方:" + (termTyping() ? "打ち込み" : "4択");
+    $("#term-desc").textContent = "用語" + T.cards.length + "語。" + (termTyping() ? "意味を打ち込む(ログイン中はAIが判定、自分の言葉ならボーナス)。" : "4択で意味を選ぶ(はずれは似た用語の意味)。");
     $("#shufBtn").setAttribute("aria-pressed", String(S.shuf));
     $("#bgmBtn").setAttribute("aria-pressed", String(S.bgm));
   };
@@ -292,12 +302,18 @@
     // ルールで出題の範囲をしぼる
     let srcA = QA, srcB = QB;
     if (mod.rule === "calc") srcA = QA.filter((q) => q.calc);
-    if (mod.rule === "weak") {
+    if (mod.rule === "weak" && m !== "term") {
       const weak = (src) => src.filter((q) => S.rec[q.id] && S.rec[q.id].w > 0);
       if (weak(QA).length >= 3) srcA = weak(QA); else if (!boss) toast("苦手の記録がまだ少ないので、全体から出します");
       if (weak(QB).length >= 1) srcB = weak(QB);
     }
+    // 用語モード:カードを選んでから、4択か打ち込みの「問題の形」にする
+    const typed = m === "term" && termTyping();
+    let srcT = T.cards;
+    if (typed && !(window.DopaSync && window.DopaSync.isLoggedIn())) srcT = srcT.filter((c) => T.keywordsOf(c));   // ログインしていないとAIが使えないので、キーワードで判定できる用語だけ
+    if (m === "term" && mod.rule === "weak") { const w = srcT.filter((c) => S.rec[c.id] && S.rec[c.id].w > 0); if (w.length >= 3) srcT = w; else toast("苦手の記録がまだ少ないので、全体から出します"); }
     const list = given ? shuffle(given.slice())
+      : m === "term" ? pick(srcT, count).map((c) => (typed ? T.toTyped(c) : T.toChoice(c)))
       : boss ? pick(srcB, BOSS_HP)
       : m === "survival" ? shuffle(srcA.slice()).slice(0, count)   // サバイバルは出る問題も完全にランダム
       : pick(srcA, count);
@@ -316,6 +332,7 @@
     clearTimeout(bgmT); beat = 0; bgm();
     if (boss) { popup("BOSS BATTLE", "#ff2e88"); tone(80, 0, 0.6, "sawtooth", 0.12); }
     else if (!given && (m === "survival" || S.n === "r")) { popup("今回は" + list.length + "問!", "#22e6ff"); sFan(); }
+    if (typed) aiPeek();
     if (mod.mult > 1) popup("×" + mod.mult + " スタート!", "#ffd23f");
   };
   const TRACE_READY = 2;   // トレース表がこの行数以上なら「解析OK」
@@ -330,12 +347,13 @@
     if (!st.queue.length) return end();
     const q = (st.cur = st.queue.shift());
     clearMemo(); stopTimer();
+    st.typed = null; st.judging = false;
     st.lock = false; st.wasRust = isRust(field(q));
     st.wasDue = !!(S.rec[q.id] && S.rec[q.id].due <= today());
     if (!st.retry.has(q)) st.n++;
-    const mode = { boss: "ボス戦", normal: "ノーマル", survival: "サバイバル", drill: "特訓" }[st.m];
+    const mode = { boss: "ボス戦", normal: "ノーマル", survival: "サバイバル", drill: "特訓", term: q.typing ? "用語・打ち込み" : "用語・4択" }[st.m];
     renderFlag();
-    $("#qno").textContent = [st.retry.has(q) ? "解き直し" : "第" + st.n + "問", yearLabel(q) + " 問" + q.no, field(q) + (st.wasRust ? "(サビ中)" : ""), st.wasDue ? "復習" : "", mode].filter(Boolean).join(" ・ ");
+    $("#qno").textContent = [st.retry.has(q) ? "解き直し" : "第" + st.n + "問", qLabel(q), field(q) + (st.wasRust ? "(サビ中)" : ""), st.wasDue ? "復習" : "", mode].filter(Boolean).join(" ・ ");
 
     const body = $("#qbody"); body.innerHTML = "";
     if (q.title) body.append(el("div", "qtitle", q.title));
@@ -366,7 +384,9 @@
     st.order = q.choices.map((_, i) => i);
     if (S.shuf) shuffle(st.order);
     const box = $("#opts"); box.innerHTML = "";
-    st.order.forEach((i, pos) => {
+    $("#flag").hidden = q.kind === "term";   // 用語カードは自己分析の一覧に入らないので、印は出さない
+    if (q.typing) { renderTyped(q); st.order = [0]; }
+    else st.order.forEach((i, pos) => {
       const c = q.choices[i];
       const b = el("button", "op"); b.dataset.i = i;
       b.append(el("span", "n", String(pos + 1)));
@@ -378,7 +398,7 @@
     // ルール「制限時間」:科目Aは1問30秒、科目Bは3分。0になったら時間切れ(不正解)
     $("#timer").hidden = st.rule !== "time";
     if (st.rule === "time") {
-      const lim = (q.code ? 180 : 30) * 1000, t0 = Date.now();
+      const lim = (q.code ? 180 : q.typing ? 60 : 30) * 1000, t0 = Date.now();
       st.timerId = setInterval(() => {
         const left = 1 - (Date.now() - t0) / lim;
         $("#timer i").style.width = Math.max(0, left * 100) + "%";
@@ -389,11 +409,89 @@
   };
 
   // ===================================================================
+  // 10.5 用語の打ち込み(AI判定)
+  // ===================================================================
+  // 答え方は設定(S.tmode)で選ぶ。キーボードのない端末では、いつも4択
+  const termTyping = () => canType && (S.tmode ? S.tmode === "type" : true);
+  let aiLeft = null;   // 今日あと何回AIに判定してもらえるか(サーバーの返事の left)
+
+  // AI判定を呼ぶ(サーバーは前のアプリと同じ supabase/functions/judge-term)
+  const callJudge = async (body) => {
+    const sync = window.DopaSync;
+    if (!sync || !sync.isLoggedIn() || navigator.onLine === false) return null;
+    const s = await sync.token().catch(() => null);
+    if (!s) return null;
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const res = await fetch(sync.url + "/functions/v1/judge-term", {
+        method: "POST", signal: ctrl.signal,
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + s.access, apikey: sync.key },
+        body: JSON.stringify(body),
+      });
+      const j = await res.json().catch(() => null);
+      if (j && typeof j.left === "number") aiLeft = j.left;
+      return res.ok ? j : { error: (j && j.error) || String(res.status) };
+    } catch (e) { return { error: "network" }; } finally { clearTimeout(timer); }
+  };
+  const aiPeek = async () => { if (aiLeft === null) { await callJudge({ peek: true }); paintLeft(); } };
+  const paintLeft = () => { const h = $("#qbody .thint"); if (h && aiLeft !== null && !h.classList.contains("judging")) h.textContent = "🤖 AIが意味で判定します(自分の言葉でOK) ・ 今日のこり " + aiLeft + "回"; };
+
+  // 打ち込みの欄を出す(4択のボタンの代わり)。#qbody の中に置く
+  const renderTyped = (q) => {
+    const body = $("#qbody"), f = el("form", "tform"), inp = el("input"), go = el("button", "", "判定!");
+    inp.type = "text"; inp.autocomplete = "off"; inp.placeholder = "意味を自分の言葉で(Enterで判定)";
+    go.type = "submit";
+    const ai = window.DopaSync && window.DopaSync.isLoggedIn();
+    const hint = el("div", "thint", ai ? "🤖 AIが意味で判定します(自分の言葉でOK)" : "ログインしていないので、キーワードで判定します(タイトルの「☁ クラウド同期」からログインするとAI判定)");
+    f.append(inp, go); body.append(f, hint);
+    if (ai) paintLeft();
+    f.onsubmit = (e) => { e.preventDefault(); submitTyped(q, inp, go); };
+    setTimeout(() => inp.focus({ preventScroll: true }), 50);
+  };
+
+  // 判定:AIが使えればAI、だめならキーワード。待っている間はドラムロール
+  const submitTyped = async (q, inp, go) => {
+    const text = inp.value;
+    if (st.lock || st.judging || !text.trim()) return;
+    st.judging = true; inp.disabled = go.disabled = true; stopTimer();
+    const kw = T.grade(q.card, text);
+    let ai = null;
+    if (window.DopaSync && window.DopaSync.isLoggedIn()) {
+      const h = $("#qbody .thint"); if (h) { h.textContent = "🤖 判定中…"; h.classList.add("judging"); }
+      let k = 0; const drum = setInterval(() => tone(140 + (k++ % 8) * 30, 0, 0.06, "square", 0.05), 110);   // ドラムロール
+      ai = await callJudge({ term: q.card.term, meaning: q.card.meanings.join(" ／ "), keywords: (T.keywordsOf(q.card) || []).map((w) => w[0]), answer: text });
+      clearInterval(drum);
+      if (h) h.classList.remove("judging");
+      if (st.cur !== q || !st.playing) return;   // 待っている間にやめていたら何もしない
+    }
+    const aiOk = !!(ai && !ai.error && ["ok", "partial", "ng"].includes(ai.verdict));
+    const verdict = aiOk ? ai.verdict : kw ? (kw.ok ? "ok" : "ng") : "ng";
+    // 自分の言葉ボーナス:AIは◯なのに、キーワードは合格ラインに届いていない(暗記した言葉ではなく、自分の言い方で説明できた)
+    st.typed = { text, verdict, ai: aiOk ? ai : null, aiError: ai && !aiOk ? ai.error : null, kw, own: aiOk && verdict === "ok" && !!kw && !kw.ok };
+    st.judging = false;
+    answer(verdict === "ok" ? q.answer : -2);
+  };
+
+  // 解説の上に出す「AIの判定」と「自分の答え」
+  const typedBox = (t) => {
+    const box = el("div", "tjudge " + t.verdict);
+    if (t.ai) {
+      if (t.ai.comment) box.append(el("p", "tcomment", "🤖 " + t.ai.comment));
+      if (t.ai.missing && t.ai.missing.length) { const row = el("div", "tchips"); t.ai.missing.forEach((m) => row.append(el("span", "tchip miss", "足りない:" + m))); box.append(row); }
+    } else if (t.aiError) box.append(el("p", "tcomment", t.aiError === "limit" ? "🤖 今日のAI判定の上限に達したので、キーワードで判定しました" : "🤖 AIにつながらなかったので、キーワードで判定しました"));
+    if (t.own) box.append(el("p", "tcomment good", "キーワードに頼らず、自分の言葉で説明できました!"));
+    const mine = el("div", "tmine"); mine.append(el("small", "", "あなたの答え"), el("div", "", t.text)); box.append(mine);
+    if (t.kw) { const row = el("div", "tchips"); t.kw.groups.forEach((g) => row.append(el("span", "tchip " + (g.hit ? "hit" : "miss"), (g.hit ? "✓ " : "✗ ") + g.word))); box.append(row); }
+    if (aiLeft !== null && t.ai) box.append(el("small", "tleft", "今日のAI判定 のこり " + aiLeft + "回"));
+    return box;
+  };
+
+  // ===================================================================
   // 11. 回答
   // ===================================================================
   const answer = (i) => {
     const q = st.cur;
-    if (st.lock || !q || i >= q.choices.length) return;   // i が -1 のときは時間切れ
+    if (st.lock || !q || i >= q.choices.length) return;   // i が -1 のときは時間切れ、-2 は打ち込みで不正解
     st.lock = true; stopTimer();
     const btnOf = (k) => $("#opts").querySelector('[data-i="' + k + '"]');   // 冊子の番号からボタンを探す
     const boss = st.m === "boss", ok = i === q.answer;
@@ -402,7 +500,7 @@
     mark(q, ok);
 
     if (ok) {
-      btnOf(i).classList.add("ok");
+      const bo = btnOf(i); if (bo) bo.classList.add("ok");
       st.combo++; st.max = Math.max(st.max, st.combo); st.ok++;
       const first = !st.retry.has(q); if (first) st.first++;
       const bonus = Math.random() < (st.rule === "bonus" ? 0.4 : 0.2);   // 20%で当たり(ルール「ボーナス×2」なら40%)
@@ -419,10 +517,16 @@
         questEv("boss");
       }
       if (st.wasRust) { popup("サビ落とし!", "#f0a060"); st.dopa += 30000; questEv("rust"); }
+      // 打ち込みで、キーワードはあまり入っていないのにAIが◯ = 丸暗記ではなく自分の言葉で説明できた
+      if (q.typing) {
+        questEv("explain");
+        if (st.typed && st.typed.own) { st.dopa += (100 * 1.6 ** st.combo + st.ok * 500) * 2 * st.mult; popup("自分の言葉ボーナス ×3!!", "#ffd23f"); sBonus(); flash(); }
+      }
       if (bonus) { sBonus(); flash(); for (let k = 0; k < 3; k++) setTimeout(() => burst(70, Math.random() * innerWidth, innerHeight * 0.35), k * 120); popup("ボーナス×5!!", "#ffd23f"); }
       else popup(st.combo >= 8 ? "ドパ確!!" : st.combo >= 5 ? "FEVER!" : st.combo >= 3 ? "GREAT!" : "NICE!", ["#22e6ff", "#3dffa2", "#ff2e88", "#ffd23f"][Math.min(3, s)]);
       if (st.ok % 3 === 0) { st.lv++; setTimeout(() => { popup("LV " + st.lv + " UP!", "#3dffa2"); sFan(); burst(100, innerWidth / 2, innerHeight * 0.4); }, 300); }
       S.fld[field(q)] = today();
+      if (q.kind === "term") questEv("ok:term");
       questEv("ok"); questEv("ok:" + field(q)); if (first) questEv("first"); questEv("combo", st.combo); if (st.wasDue) questEv("review");
       save(); hud();
       if (boss && st.bhp <= 0) {
@@ -430,11 +534,13 @@
         setTimeout(() => { $("#bsvg").classList.add("dead"); flash(); sFan(); for (let k = 0; k < 8; k++) setTimeout(() => burst(90, Math.random() * innerWidth, Math.random() * innerHeight * 0.6), k * 150); popup("ボス撃破!!", "#ffd23f"); }, 500);
       }
       // 科目Bは正解しても「解き方のポイント」を読んでから進む。科目Aはテンポ重視で自動で次へ
-      if (boss) showEx(q, true, st.won);
+      if (boss || q.typing) showEx(q, true, st.won);   // 打ち込みは正解でもAIのひとことと意味を見てから進む
       else setTimeout(next, (s >= 3 ? 900 : 650) + (st.ok % 3 === 0 ? 500 : 0));
     } else {
-      if (i >= 0) btnOf(i).classList.add("ng"); else popup("時間切れ!", "#ff5a5a");
-      btnOf(q.answer).classList.add("ok");
+      if (i >= 0) btnOf(i).classList.add("ng");
+      else if (i === -1) popup("時間切れ!", "#ff5a5a");
+      else popup(st.typed && st.typed.verdict === "partial" ? "おしい!" : "ちがう!", "#ff5a5a");
+      const ba = btnOf(q.answer); if (ba) ba.classList.add("ok");
       if (st.rule === "keep") toast("コンボ保護! コンボはそのまま");   // ルール「コンボ保護」はミスしてもコンボが切れない
       else st.combo = 0;
       if (!st.miss.includes(q)) st.miss.push(q);
@@ -451,11 +557,16 @@
   const showEx = (q, ok, over) => {
     const ex = $("#ex"); ex.hidden = false; ex.innerHTML = "";
     const head = el("div");
-    if (ok) head.append(el("b", "good", "正解!"));
+    if (q.typing) {
+      const v = (st.typed && st.typed.verdict) || (ok ? "ok" : "ng");
+      head.append(el("b", ok ? "good" : "", { ok: "◯ 合っています!", partial: "△ おしい!", ng: "✗ ちがいます" }[v]));
+    } else if (ok) head.append(el("b", "good", "正解!"));
+    else if (q.kind === "term") { head.append(el("b", "", "おしい!")); head.append(" 正解は「" + q.choices[q.answer] + "」"); }
     else { head.append(el("b", "", "おしい!")); head.append(" 正解は " + (st.order.indexOf(q.answer) + 1) + "「" + q.choices[q.answer] + "」"); }
     ex.append(head);
+    if (q.typing && st.typed) ex.append(typedBox(st.typed));
     const why = EX[q.id] || q.point;
-    if (why) ex.append(el("div", "why", (q.point && !EX[q.id] ? "解き方のポイント：" : "") + why));
+    if (why) ex.append(el("div", "why", (q.code && !EX[q.id] ? "解き方のポイント：" : "") + why));
     if (shuffled()) ex.append(el("div", "orig-note", "※ 選択肢はシャッフルしています。解説の番号は問題冊子の番号で、各選択肢の右下の札と対応しています"));
     if (!ok) ex.append(reasonBox(q));
     const btn = el("button", "", over || st.won ? "結果を見る(Enter)" : "次へ(Enter)"); btn.id = "next";
@@ -518,7 +629,7 @@
     if (st.miss.length) {
       wk.append(el("div", "", "間違えた問題(次から優先して復習に出ます)")); wk.firstChild.style.fontWeight = "700";
       const ul = el("ul"); ul.id = "weak";
-      st.miss.forEach((q) => ul.append(el("li", "", yearLabel(q) + " 問" + q.no + "(" + field(q) + ")" + (q.title ? " " + q.title : ""))));
+      st.miss.forEach((q) => ul.append(el("li", "", qLabel(q) + "(" + field(q) + ")" + (q.title ? " " + q.title : ""))));
       wk.append(ul);
     }
     if (st.dopa > (S.best || 0)) { S.best = st.dopa; save(); }
@@ -529,7 +640,7 @@
   // 12.5 ドパスロット
   // ===================================================================
   // リールは左から「モード」「ルール」「倍率」。[値, 表示名, 出やすさ(重み)]
-  const MODES = [["normal", "ノーマル", 50], ["survival", "サバイバル", 25], ["boss", "ボス戦", 25]];
+  const MODES = [["normal", "ノーマル", 45], ["survival", "サバイバル", 20], ["boss", "ボス戦", 20], ["term", "用語", 15]];
   const RULES = [["none", "ふつう", 30], ["life1", "ライフ1", 10], ["calc", "計算だけ", 12], ["weak", "苦手だけ", 15], ["keep", "コンボ保護", 12], ["bonus", "ボーナス×2", 12], ["time", "制限時間", 9]];
   const MULTS = [[1, 40], [2, 30], [3, 18], [5, 9], [10, 3]];
   const RUSH_MULTS = [[5, 50], [10, 35], [20, 15]];   // ドパラッシュ中は倍率が高いものだけ
@@ -556,7 +667,7 @@
     const inRush = S.rush > 0;
     const enter = !inRush && (S.tenjo + 1 >= TENJO || Math.random() < RUSH_P);   // 天井に届いたら必ず突入
     const m = wpick(MODES, (x) => x[2])[0];
-    const rule = wpick(RULES.filter((r) => !(m === "boss" && r[0] === "calc")), (x) => x[2])[0];   // 科目Bに計算問題の印はないので外す
+    const rule = wpick(RULES.filter((r) => !((m === "boss" || m === "term") && r[0] === "calc")), (x) => x[2])[0];   // 科目Bと用語に計算問題の印はないので外す
     const mult = enter ? 10 : wpick(inRush ? RUSH_MULTS : MULTS, (x) => x[1])[0];
     return { m, rule, mult, enter };
   };
@@ -826,6 +937,7 @@
   $("#anaBack").onclick = () => show("#title");
   $("#bgmBtn").onclick = () => { S.bgm = !S.bgm; save(); renderTitle(); };
   $("#shufBtn").onclick = () => { S.shuf = !S.shuf; save(); renderTitle(); };
+  $("#tmodeBtn").onclick = () => { S.tmode = termTyping() ? "choice" : "type"; save(); renderTitle(); };
   addEventListener("keydown", (e) => {
     if ($("#play").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     if (memo.open) { if (e.key === "m" || e.key === "M" || e.key === "Escape") closeMemo(); return; }   // メモ中は答えない
@@ -835,7 +947,7 @@
     if (st.wait && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); return; }
     if (/^[0-9]$/.test(e.key)) {   // 1〜9、0は10番目(科目Bの10択用)。押した番号は「表示の位置」なので冊子の番号に直す
       const pos = e.key === "0" ? 9 : +e.key - 1;
-      if (st.order && pos < st.order.length) answer(st.order[pos]);
+      if (st.order && pos < st.order.length && !(st.cur && st.cur.typing)) answer(st.order[pos]);
     }
   });
   // クラウド同期をつなぐ。get で今の記録を渡し、set で合わせた記録を受け取って画面も描き直す

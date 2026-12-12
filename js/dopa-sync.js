@@ -231,6 +231,8 @@
     // dopa.js から呼ぶ:記録の取り出し・書き込みの方法を受け取り、開いたときに1回合わせる
     init(a) { app = a; status = session() ? "idle" : "out"; if (session()) setTimeout(sync, 0); },
     changed() { schedule(); },   // 記録を保存したときに呼ぶ
+    // 用語モードのAI判定(js/dopa.js)が、ログインの入館証つきで Edge Function を呼ぶのに使う
+    isLoggedIn: () => Boolean(session()), token, key: KEY, url: URL_BASE,
     mount, sync, merge,
   };
 })();

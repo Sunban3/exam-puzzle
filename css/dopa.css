@@ -288,3 +288,22 @@ body.rush .slot { border-color: #fff; background: linear-gradient(120deg, #5a0a5
 .op.ok .orig { color: var(--ok); } .op.ng .orig { color: #ffb0b0; }
 .orig-note { margin-top: 6px; font-size: 12px; color: var(--sub); }
 .op:has(.orig) { padding-bottom: 22px; }
+
+/* ===== 用語モード ===== */
+.mode.term { background: linear-gradient(135deg, #0f3d3d, var(--panel2)); border-color: var(--ok); }
+.tform { display: flex; gap: 8px; margin-top: 14px; }
+.tform input { flex: 1; min-height: 52px; font-size: 17px; background: #0a0818; color: var(--ink); border: 2px solid var(--cy); border-radius: 12px; padding: 0 12px; }
+.tform input:disabled { opacity: .6; }
+.tform button { min-height: 52px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--cy); color: #0d0a1f; font-family: "Dela Gothic One", sans-serif; font-size: 18px; }
+.thint { margin-top: 8px; font-size: 13px; color: var(--sub); }
+.thint.judging { color: var(--gold); font-weight: 700; animation: fl .4s steps(2) infinite; }
+.tjudge { margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel2); }
+.tjudge.ok { border-color: var(--ok); } .tjudge.partial { border-color: var(--gold); } .tjudge.ng { border-color: var(--ng); }
+.tcomment { margin: 0 0 6px; }
+.tcomment.good { color: var(--gold); font-weight: 700; }
+.tmine { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #0a0818; }
+.tmine small { color: var(--sub); display: block; font-size: 12px; }
+.tchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.tchip { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; }
+.tchip.hit { background: #0f3d2c; color: var(--ok); } .tchip.miss { background: #4a1520; color: #ffb0b0; }
+.tleft { color: var(--sub); font-size: 12px; }
