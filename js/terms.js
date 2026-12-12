@@ -38,6 +38,16 @@
         });
       });
     });
+
+    // 用語集(data/glossary.js)：過去問のあてはめに出てこない用語を足す。過去問にある用語は、そちらを優先
+    // まちがえやすい用語は、用語集で手で決めたもの。向こうのカードからもこちらへつなぐ(どちらから見ても出るように)
+    (window.GLOSSARY || []).forEach((g) => {
+      if (!g || typeof g.term !== "string" || typeof g.meaning !== "string" || byTerm.has(g.term)) return;
+      byTerm.set(g.term, { id: `term:${g.term}`, term: g.term, tag: g.tag, meanings: [g.meaning], sources: [], related: new Set(g.related || []), glossary: true });
+    });
+    (window.GLOSSARY || []).forEach((g) => {
+      (g.related || []).forEach((r) => byTerm.get(r)?.related.add(g.term));
+    });
     return [...byTerm.values()].map((c) => ({ ...c, related: [...c.related], stem: c.term, title: c.term }));
   }
   const all = build();
@@ -400,6 +410,13 @@
         box.append(d);
       });
       nodes.push(box);
+    }
+
+    // 用語集から足した用語は、まだ過去問データに出てこないので、その旨だけ
+    if (!c.sources.length) {
+      nodes.push(make("p", "term-glossary-note", "用語集から追加した用語です（このアプリの過去問データには、まだ出てきません）"));
+      el.back.replaceChildren(...nodes);
+      return;
     }
 
     // 出た過去問(押すと、問題文・答え・解説が開く)

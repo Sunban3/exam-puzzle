@@ -1426,6 +1426,7 @@ body.is-drawing * {
 .term-src summary { cursor: pointer; }
 .term-src-stem { white-space: pre-wrap; line-height: 1.6; }
 .term-src-answer { font-weight: 700; color: var(--ok); }
+.term-glossary-note { margin: 0; color: var(--muted); font-size: 0.8rem; }
 
 /* ===== エンドレス ===== */
 .endless {
