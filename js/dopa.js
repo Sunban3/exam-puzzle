@@ -231,6 +231,16 @@
   // ===================================================================
   // 7. タイトル画面
   // ===================================================================
+  // きょうの配分:今日解いた問題(rec.last が今日)を数える。記録はクラウド同期で合わさるので、ほかの端末で解いた分も入る
+  const MIX_B = 3, MIX_GOAL = 0.4;   // 科目Bは1問を3問分。目安は科目B 4割
+  const renderMix = () => {
+    const t = today(), na = QA.filter((q) => S.rec[q.id] && S.rec[q.id].last === t).length, nb = QB.filter((q) => S.rec[q.id] && S.rec[q.id].last === t).length;
+    const wa = na, wb = nb * MIX_B, all = wa + wb, pb = all ? wb / all : 0;
+    let tip = "まだ今日は解いていません。科目A(ノーマル)から始めよう";
+    if (all) tip = pb < MIX_GOAL - 0.15 ? "科目Bが少なめ。ボス戦でトレース表を書こう" : pb > MIX_GOAL + 0.15 ? "科目Bがんばってる! 科目Aも少しやろう" : "いい配分です!";
+    $("#mix").innerHTML = `<div class="mixbar"><i class="a" style="width:${all ? 100 - pb * 100 : 0}%"></i><i class="b" style="width:${pb * 100}%"></i><b style="left:${100 - MIX_GOAL * 100}%"></b></div>
+      <div class="mixtxt"><span>科目A ${na}問</span><span>${tip}</span><span>科目B ${nb}問</span></div>`;
+  };
   const renderTitle = () => {
     initQuest();
     renderSlot();
@@ -240,6 +250,7 @@
     const due = QA.filter((q) => S.rec[q.id] && S.rec[q.id].due <= today()).length;
     $("#normal-desc").textContent = "科目A " + QA.length + "問。ミスしてもドパは減らない。" + (due ? "復習の時期の問題が" + due + "問あります。" : "復習の時期が来た問題とサビた分野から優先して出る。");
     $("#qdate").textContent = S.quest.date;
+    renderMix();
     $("#quests").innerHTML = S.quest.list.map((q) => { const d = QP[q.k]; return `<div class="qr${q.d ? " done" : ""}" style="--w:${(q.p / d.goal) * 100}%"><div><span>${q.d ? "✔ " : ""}${d.t}</span><span>${q.p}/${d.goal}</span></div><i></i></div>`; }).join("");
     $("#chips").innerHTML = FIELDS.map((f) => {
       const d = daysAgo(S.fld[f]);
@@ -286,6 +297,26 @@
     return shuffle(out);
   };
 
+  // 科目Aは大分類を「テクノロジ7 : ストラテジ2 : マネジメント1」に寄せて選ぶ(動画の優先順)
+  // 1問ずつ、この重みでくじを引いて大分類を決め、そのあと大分類ごとに pick(ランダムなら shuffle)で選ぶ
+  const MIX_A = { テクノロジ: 7, ストラテジ: 2, マネジメント: 1 };
+  const major = (q) => (q.tag || "").split("：")[0];
+  const pickMix = (src, n, random) => {
+    const groups = {}; src.forEach((q) => (groups[major(q)] = groups[major(q)] || []).push(q));
+    const keys = Object.keys(groups).filter((k) => MIX_A[k]);
+    if (!keys.length) return random ? shuffle(src.slice()).slice(0, n) : pick(src, n);   // 大分類がない(しぼり込み後など)ときは今までどおり
+    const want = {}; keys.forEach((k) => (want[k] = 0));
+    const sum = keys.reduce((a, k) => a + MIX_A[k], 0);
+    for (let i = 0; i < n; i++) {   // 重みつきくじを n 回
+      let r = Math.random() * sum;
+      for (const k of keys) { r -= MIX_A[k]; if (r < 0) { want[k]++; break; } }
+    }
+    let out = [];
+    keys.forEach((k) => { const g = groups[k], m = Math.min(want[k], g.length); out.push(...(random ? shuffle(g.slice()).slice(0, m) : pick(g, m))); });
+    if (out.length < n) { const rest = src.filter((q) => !out.includes(q)); out.push(...(random ? shuffle(rest).slice(0, n - out.length) : pick(rest, n - out.length))); }   // 足りない分はほかから
+    return shuffle(out);
+  };
+
   // ===================================================================
   // 9. 開始
   // ===================================================================
@@ -315,8 +346,8 @@
     const list = given ? shuffle(given.slice())
       : m === "term" ? pick(srcT, count).map((c) => (typed ? T.toTyped(c) : T.toChoice(c)))
       : boss ? pick(srcB, BOSS_HP)
-      : m === "survival" ? shuffle(srcA.slice()).slice(0, count)   // サバイバルは出る問題も完全にランダム
-      : pick(srcA, count);
+      : m === "survival" ? pickMix(srcA, count, true)   // サバイバルは出る問題もランダム(比率だけ寄せる)
+      : pickMix(srcA, count);
     // ボス戦に問題を渡したとき(印の問題で特訓など)、HPを削りきれるように足りない分を足す
     if (given && boss && list.length < BOSS_HP) list.push(...pick(QB.filter((q) => !list.includes(q)), BOSS_HP - list.length));
     const lives = mod.rule === "life1" ? 1 : m === "survival" ? 5 : 3;

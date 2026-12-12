@@ -48,6 +48,13 @@ a { color: var(--cy); }
 .mode:hover { border-color: var(--cy); }
 .mode.boss { background: linear-gradient(135deg, #4a0f2a, var(--panel2)); border-color: var(--hot); }
 .blk { margin-top: 18px; }
+/* きょうの配分 */
+.mixbar { position: relative; display: flex; height: 14px; border-radius: 9px; background: #120e2a; overflow: hidden; }
+.mixbar i { display: block; height: 100%; transition: width .4s; }
+.mixbar i.a { background: var(--cy); } .mixbar i.b { background: var(--hot); }
+.mixbar b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--gold); }
+.mixtxt { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--sub); }
+.mixtxt span:first-child { color: var(--cy); } .mixtxt span:last-child { color: var(--hot); }
 .blk h3 { font-size: 18px; margin: 0 0 8px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .blk h3 small { font-family: "Zen Kaku Gothic New"; font-size: 13px; color: var(--sub); }
 .qs { display: grid; gap: 8px; }
