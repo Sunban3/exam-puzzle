@@ -336,41 +336,7 @@
 
   // 裏面を出したあと、どこにカーソルを置くか(打ち直しの欄があればそこ、なければ「次へ」)
   function focusAfterBack() {
-    (el.back.querySelector(".term-retype input") || el.next).focus({ preventScroll: true });
-  }
-
-  // ===== 打ち直し(わからなかったとき) =====
-  // 裏面の意味を見ながら、キーワードを打ち直して覚える。打つたびに ✗ → ✓ が変わり、全部そろうと「覚えた！」
-  // 練習なので記録は変えない(「わからない」のまま。少しあとにもう一度出る予約もそのまま)
-  function retypeBox(card) {
-    const box = make("div", "term-retype");
-    box.append(make("p", "term-section", "もう一度打って覚えよう"));
-    const input = make("input");
-    input.type = "text";
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    input.setAttribute("aria-label", "意味を打ち直す");
-    input.placeholder = "下の意味を見ながら、キーワードを打ってみよう（Enter で次へ）";
-    const row = make("p", "term-kw-row");
-    const done = make("p", "term-retype-done", "覚えた！ Enter で次へ");
-
-    function paint() {
-      const r = grade(card, input.value);
-      row.replaceChildren(...r.groups.map((g) => make("span", `term-kw ${g.hit ? "hit" : "miss"}`, `${g.hit ? "✓" : "✗"} ${g.word}`)));
-      const all = r.groups.every((g) => g.hit);
-      box.classList.toggle("complete", all);
-      done.hidden = !all;
-    }
-    input.addEventListener("input", paint);
-    input.addEventListener("keydown", (e) => {
-      // 日本語の変換を確定する Enter では進まない(isComposing / keyCode 229 は変換中)
-      if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.isComposing || e.keyCode === 229) return;
-      e.preventDefault();
-      session().next();
-    });
-    paint();
-    box.append(input, row, done);
-    return box;
+    el.next.focus({ preventScroll: true });
   }
 
   // 「わかる」を押したけれど、裏を見たら違っていた
@@ -387,12 +353,16 @@
   }
 
   // ===== 裏面 =====
+  // 裏面は「いちばん見たいものを上に」並べる
+  //   ① 判定(✓/✗ と、直すボタン) → ② 正しい意味(大きく) → ③ AIの判定(ひとことと足りないポイント)
+  //   → ④ 自分の答え(AI判定があれば折りたたむ) → ⑤ 補足(語源・まちがえやすい用語・出た過去問)
   function renderBack() {
     const c = state.card;
     const reverse = direction() === "meaning";
     const nodes = [];
+    const aiOk = state.ai && !state.ai.error;
 
-    // 押した結果
+    // ① 押した結果
     const verdict = make("div", `term-verdict ${state.judged ? "ok" : "ng"}`);
     verdict.append(make("span", "term-verdict-mark", state.judged ? "✓ わかる" : "✗ わからない"));
     if (!state.judged && state.typed && state.typed.text.trim()) {
@@ -411,18 +381,26 @@
     }
     nodes.push(verdict);
 
+    // ② 正しい答え(用語 → 意味なら意味、逆なら用語)。いちばん大きく
+    const answer = make("div", "term-answer");
+    if (reverse || frontTerm(c.term) !== c.term) answer.append(make("p", "term-answer-term", c.term)); // かっこを外して出したときは、裏で正式な用語を見せる
+    const meanings = reverse ? c.meanings.slice(1) : c.meanings;
+    if (meanings.length) {
+      answer.append(make("p", "term-section", reverse ? "ほかの問題での説明" : "意味"));
+      meanings.forEach((m) => answer.append(make("p", "term-meaning", m)));
+    }
+    nodes.push(answer);
 
-    // AI判定の結果(◯ 合っている ／ △ おしい ／ ✗ ちがう と、ひとことコメント)
+    // ③ AIの判定
     if (state.ai) {
       const box = make("div", "term-ai");
       if (state.ai.error) {
         const why = state.ai.error === "limit" ? "今日のAI判定の上限に達しました" : "AIにつながりませんでした";
-        box.append(make("p", "term-section", `🤖 ${why}。キーワードで判定しています`));
+        box.append(make("p", "term-ai-head", `🤖 ${why}。キーワードで判定しています`));
       } else {
         const v = state.ai.verdict;
         box.classList.add(v);
-        box.append(make("p", "term-section", "🤖 AIの判定"));
-        box.append(make("p", "term-ai-verdict", { ok: "◯ 合っています", partial: "△ おしい", ng: "✗ ちがいます" }[v]));
+        box.append(make("p", "term-ai-head", `🤖 ${{ ok: "◯ 合っています", partial: "△ おしい", ng: "✗ ちがいます" }[v]}`));
         if (state.ai.comment) box.append(make("p", "term-ai-comment", state.ai.comment));
         if (state.ai.missing.length) {
           const row = make("p", "term-kw-row");
@@ -433,30 +411,26 @@
       nodes.push(box);
     }
 
-    // わからなかったときは、打ち直しの欄(キーボードのある PC で、キーワードがある用語だけ)
-    if (state.judged === false && canType && keywordsOf(c)) nodes.push(retypeBox(c));
-
-    // 打ち込みモード：打った文と、キーワードが入っていたか(緑 ✓ ／ 赤 ✗)
+    // ④ 自分の答え。AIが判定したときは参考なので、折りたたんでおく(開けば見られる)
     if (state.typed) {
-      const box = make("div", "term-typed");
-      const how = state.ai && !state.ai.error ? "参考" : `${state.typed.need}個で合格`;
-      box.append(make("p", "term-section", `あなたの答え（キーワード ${state.typed.hits} / ${state.typed.groups.length}、${how}）`));
-      box.append(make("p", "term-typed-text", state.typed.text.trim() || "（空のまま）"));
+      const head = `あなたの答え（キーワード ${state.typed.hits} / ${state.typed.groups.length}${aiOk ? "" : `、${state.typed.need}個で合格`}）`;
+      const body = [make("p", "term-typed-text", state.typed.text.trim() || "（空のまま）")];
       const row = make("p", "term-kw-row");
       state.typed.groups.forEach((g) => row.append(make("span", `term-kw ${g.hit ? "hit" : "miss"}`, `${g.hit ? "✓" : "✗"} ${g.word}`)));
-      box.append(row);
-      nodes.push(box);
+      body.push(row);
+      if (aiOk) {
+        const d = make("details", "term-typed");
+        d.append(make("summary", null, head), ...body);
+        nodes.push(d);
+      } else {
+        const box = make("div", "term-typed");
+        box.append(make("p", "term-section", head), ...body);
+        nodes.push(box);
+      }
     }
 
-    // 答え(用語 → 意味なら意味、逆なら用語)
-    const answer = make("div", "term-answer");
-    if (reverse || frontTerm(c.term) !== c.term) answer.append(make("p", "term-answer-term", c.term)); // かっこを外して出したときは、裏で正式な用語を見せる
-    const meanings = reverse ? c.meanings.slice(1) : c.meanings;
-    if (meanings.length) {
-      answer.append(make("p", "term-section", reverse ? "ほかの問題での説明" : "意味"));
-      meanings.forEach((m) => answer.append(make("p", "term-meaning", m)));
-    }
-    nodes.push(answer);
+    // ⑤ 補足(区切り線の下にまとめる)
+    const extra = make("div", "term-extra");
 
     // 語源(英語の正式名)
     const notes = notesOf(c.term);
@@ -469,10 +443,10 @@
         if (n.note) row.append(make("span", "term-note-text", n.note));
         box.append(row);
       });
-      nodes.push(box);
+      extra.append(box);
     }
 
-    // 関連用語(同じ問題で並んでいた用語)。押すと意味が開く
+    // まちがえやすい用語(同じ問題で並んでいた用語)。押すと意味が開く
     const related = c.related.map((t) => byTerm.get(t)).filter(Boolean).slice(0, RELATED_MAX);
     if (related.length) {
       const box = make("div", "term-related");
@@ -482,30 +456,28 @@
         d.append(make("summary", null, r.term), make("p", "term-rel-meaning", r.meanings[0]));
         box.append(d);
       });
-      nodes.push(box);
+      extra.append(box);
     }
 
-    // 用語集から足した用語は、まだ過去問データに出てこないので、その旨だけ
+    // 出た過去問(押すと、問題文・答え・解説が開く)。用語集から足した用語は、まだ過去問に出てこない
     if (!c.sources.length) {
-      nodes.push(make("p", "term-glossary-note", "用語集から追加した用語です（このアプリの過去問データには、まだ出てきません）"));
-      el.back.replaceChildren(...nodes);
-      return;
+      extra.append(make("p", "term-glossary-note", "用語集から追加した用語です（このアプリの過去問データには、まだ出てきません）"));
+    } else {
+      const box = make("div", "term-sources");
+      box.append(make("p", "term-section", "出た過去問"));
+      c.sources.slice(0, SOURCE_MAX).forEach(({ q, answer: isAnswer }) => {
+        const d = make("details", "term-src");
+        const label = sourceText(q).replace(/^出典：/, "");
+        d.append(make("summary", null, `${label}${isAnswer ? "（この用語が正解）" : ""}`));
+        d.append(make("p", "term-src-stem", q.stem));
+        d.append(make("p", "term-src-answer", `正解：${NUMBERS[q.answer]} ${matchItems(q)[q.answer].term}`));
+        const exp = explainBox(q);
+        if (exp) d.append(exp);
+        box.append(d);
+      });
+      extra.append(box);
     }
-
-    // 出た過去問(押すと、問題文・答え・解説が開く)
-    const box = make("div", "term-sources");
-    box.append(make("p", "term-section", "出た過去問"));
-    c.sources.slice(0, SOURCE_MAX).forEach(({ q, answer: isAnswer }) => {
-      const d = make("details", "term-src");
-      const label = sourceText(q).replace(/^出典：/, "");
-      d.append(make("summary", null, `${label}${isAnswer ? "（この用語が正解）" : ""}`));
-      d.append(make("p", "term-src-stem", q.stem));
-      d.append(make("p", "term-src-answer", `正解：${NUMBERS[q.answer]} ${matchItems(q)[q.answer].term}`));
-      const exp = explainBox(q);
-      if (exp) d.append(exp);
-      box.append(d);
-    });
-    nodes.push(box);
+    if (extra.childNodes.length) nodes.push(extra);
 
     el.back.replaceChildren(...nodes);
   }

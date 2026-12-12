@@ -1357,25 +1357,6 @@ body.is-drawing * {
 .term-undo.ok { border-color: var(--ok); color: var(--ok); }
 
 /* わからなかったときの打ち直し */
-.term-retype {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 2px dashed var(--ng);
-  border-radius: 12px;
-  transition: border-color 0.2s, background 0.2s;
-}
-.term-retype input {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-}
-.term-retype input:focus { outline: none; border-color: var(--accent); }
-.term-retype.complete { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
-.term-retype-done { margin: 0; color: var(--ok); font-weight: 800; }
 .term-undo.ok:hover { background: var(--ok-soft); }
 @media (hover: none) { .term-keys { display: none; } } /* スマホにはキーボードがないので出さない */
 
@@ -1844,13 +1825,21 @@ body.buddy-on { padding-bottom: 96px; }
 .explain { border-left: 4px solid var(--accent); padding-left: 10px; }
 .explain-text { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.7; }
 
-/* ===== 用語カード：AI判定 ===== */
-.term-ai { padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
-.term-ai.ok { border-color: var(--ok); }
-.term-ai.partial { border-color: #d9a400; }
-.term-ai.ng { border-color: var(--ng); }
-.term-ai-verdict { margin: 0 0 4px; font-weight: 800; font-size: 1.05rem; }
-.term-ai.ok .term-ai-verdict { color: var(--ok); }
-.term-ai.partial .term-ai-verdict { color: #b88a00; }
-.term-ai.ng .term-ai-verdict { color: var(--ng); }
-.term-ai-comment { margin: 0 0 6px; }
+/* ===== 用語カード：裏面(上から 判定 → 意味 → AI → 自分の答え → 補足) ===== */
+.term-answer { padding: 12px 14px; border-radius: 10px; background: var(--bg); border-left: 4px solid var(--accent); }
+.term-answer .term-meaning { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
+.term-answer .term-meaning:last-child { margin-bottom: 0; }
+.term-ai { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); }
+.term-ai.ok { border-color: var(--ok); background: var(--ok-soft); }
+.term-ai.partial { border-color: #d9a400; background: color-mix(in srgb, #d9a400 10%, transparent); }
+.term-ai.ng { border-color: var(--ng); background: var(--ng-soft); }
+.term-ai-head { margin: 0 0 4px; font-weight: 800; }
+.term-ai.ok .term-ai-head { color: var(--ok); }
+.term-ai.partial .term-ai-head { color: #b88a00; }
+.term-ai.ng .term-ai-head { color: var(--ng); }
+.term-ai-comment { margin: 0 0 6px; line-height: 1.6; }
+.term-ai-comment:last-child, .term-ai .term-kw-row:last-child { margin-bottom: 0; }
+details.term-typed { font-size: 0.85rem; color: var(--muted); }
+details.term-typed summary { cursor: pointer; font-weight: 700; }
+details.term-typed[open] summary { margin-bottom: 6px; }
+.term-extra { display: grid; gap: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
