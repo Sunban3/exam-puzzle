@@ -1,0 +1,150 @@
+/* ドパ基本情報 の見た目
+   ・色は :root の変数にまとめてある(ネオン系のダーク1種類だけ)
+   ・body につける s0〜s5(演出の段階)、fever、bossbg で、背景や枠の光り方を切り替える */
+:root {
+  color-scheme: dark;
+  --bg: #0d0a1f; --panel: #1a1438; --panel2: #241c4c; --line: #3a2f7a;
+  --ink: #f4f1ff; --sub: #b8b0e0;
+  --hot: #ff2e88; --cy: #22e6ff; --gold: #ffd23f; --ok: #3dffa2; --ng: #ff5a5a; --rust: #c8702a;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 "Zen Kaku Gothic New", system-ui, sans-serif;
+  overflow-x: clip; transition: background .6s;
+}
+h1, h2, h3, .big { font-family: "Dela Gothic One", "Zen Kaku Gothic New", sans-serif; font-weight: 400; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--cy); outline-offset: 2px; }
+[hidden] { display: none !important; }
+a { color: var(--cy); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+#wrap { position: relative; max-width: 820px; margin: 0 auto; padding: 16px 16px 40px; display: flex; flex-direction: column; gap: 14px; z-index: 2; }
+.card { scroll-margin-top: 96px; background: var(--panel); border: 2px solid #2d2560; border-radius: 18px; padding: 20px; transition: border-color .4s, box-shadow .4s; }
+
+/* ===== HUD(ドパ・コンボ・のこり) ===== */
+#hud { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; position: sticky; top: 0; z-index: 3; padding-top: 4px; background: linear-gradient(var(--bg) 70%, transparent); }
+.hb { background: var(--panel); border-radius: 12px; padding: 6px 12px; border: 2px solid #2d2560; }
+.hb small { display: block; color: var(--sub); font-size: 13px; }
+.hb b { font-family: "Dela Gothic One", sans-serif; font-weight: 400; font-size: clamp(18px, 4.6vw, 26px); line-height: 1.2; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dopa { color: var(--gold); } #combo { color: var(--hot); }
+#meter { height: 10px; background: #251d4f; border-radius: 99px; overflow: hidden; }
+#meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cy), var(--hot), var(--gold)); transition: width .3s; }
+
+/* ===== タイトル画面 ===== */
+#title h1 { font-size: clamp(40px, 11vw, 72px); line-height: 1.05; margin: 6px 0 4px; background: linear-gradient(90deg, var(--cy), var(--hot), var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#title p { color: var(--sub); margin: 6px 0 14px; }
+.stats-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.stats-row div { background: var(--panel2); border-radius: 12px; padding: 8px 12px; }
+.stats-row small { display: block; color: var(--sub); font-size: 12px; }
+.stats-row b { font-family: "Dela Gothic One", sans-serif; font-weight: 400; font-size: 22px; }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.mode { background: var(--panel2); border: 2px solid var(--line); border-radius: 14px; padding: 14px; text-align: left; min-height: 44px; }
+.mode b { font-family: "Dela Gothic One", sans-serif; font-weight: 400; font-size: 22px; display: block; }
+.mode span { color: var(--sub); font-size: 14px; }
+.mode:hover { border-color: var(--cy); }
+.mode.boss { background: linear-gradient(135deg, #4a0f2a, var(--panel2)); border-color: var(--hot); }
+.blk { margin-top: 18px; }
+.blk h3 { font-size: 18px; margin: 0 0 8px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.blk h3 small { font-family: "Zen Kaku Gothic New"; font-size: 13px; color: var(--sub); }
+.qs { display: grid; gap: 8px; }
+.qr { background: var(--panel2); border-radius: 12px; padding: 10px 12px; }
+.qr div { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
+.qr i { display: block; height: 6px; border-radius: 9px; background: #120e2a; margin-top: 6px; overflow: hidden; }
+.qr i::after { content: ""; display: block; height: 100%; width: var(--w); background: var(--ok); }
+.qr.done { outline: 2px solid var(--ok); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { background: var(--panel2); border: 2px solid var(--line); border-radius: 12px; padding: 6px 10px; font-size: 14px; }
+.chip small { display: block; font-size: 12px; color: var(--sub); }
+.chip.shine { border-color: var(--cy); box-shadow: 0 0 10px #22e6ff44; }
+.chip.rust { border-color: var(--rust); background: repeating-linear-gradient(45deg, #3a2414, #3a2414 6px, #4a2c16 6px, #4a2c16 12px); }
+.chip.rust small { color: #f0a060; }
+.set { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; font-size: 13px; color: var(--sub); }
+.set button { background: var(--panel2); border: 2px solid var(--line); border-radius: 10px; padding: 6px 12px; min-height: 40px; font-size: 14px; }
+.set button[aria-pressed="true"] { border-color: var(--cy); color: var(--cy); }
+footer { color: var(--sub); font-size: 13px; text-align: center; }
+
+/* ===== 問題 ===== */
+#qno { color: var(--sub); font-size: 14px; }
+#qbody { margin: 6px 0 14px; }
+.stem { font-size: clamp(16px, 4vw, 19px); font-weight: 700; white-space: pre-wrap; }
+.qtitle { color: var(--cy); font-weight: 700; margin-bottom: 4px; }
+pre.code, pre.fig { background: #0a0818; border: 2px solid #2d2560; border-radius: 12px; padding: 12px 14px; margin: 12px 0 0; font: 14px/1.6 ui-monospace, Menlo, Consolas, monospace; color: #d8ffe8; overflow-x: auto; white-space: pre; }
+pre.fig { color: var(--ink); }
+.tblwrap { overflow-x: auto; margin-top: 12px; }
+.tblwrap table { border-collapse: collapse; font-size: 14px; }
+.tblwrap caption { text-align: left; color: var(--sub); font-size: 13px; padding-bottom: 4px; }
+.tblwrap th, .tblwrap td { border: 1px solid var(--line); padding: 4px 10px; text-align: center; white-space: nowrap; }
+.tblwrap th { background: var(--panel2); }
+.qimg { display: block; max-width: 100%; height: auto; background: #fff; border-radius: 8px; padding: 6px; margin-top: 12px; }
+#opts { display: grid; gap: 10px; }
+.op { display: flex; gap: 12px; align-items: center; text-align: left; background: var(--panel2); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; min-height: 52px; transition: transform .12s, border-color .2s, background .2s; }
+.op:hover { border-color: var(--cy); transform: translateY(-2px); }
+.op .n { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--bg); font-family: "Dela Gothic One", sans-serif; color: var(--cy); }
+.op img { max-width: 100%; height: auto; background: #fff; border-radius: 6px; padding: 4px; }
+.op.ok { background: #0f3d2c; border-color: var(--ok); }
+.op.ng { background: #4a1520; border-color: var(--ng); }
+#ex { margin-top: 14px; padding: 14px; border-radius: 14px; background: #120e2a; border: 2px dashed var(--line); }
+#ex b { color: var(--ng); }
+#ex b.good { color: var(--ok); }
+#ex .why { margin-top: 6px; white-space: pre-wrap; }
+#next { margin-top: 12px; width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: var(--cy); color: #0d0a1f; font-weight: 700; }
+.quit { background: none; border: 0; color: var(--sub); font-size: 13px; text-decoration: underline; padding: 8px 0 0; }
+
+/* ===== ボス ===== */
+#bossp { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; align-items: center; margin-bottom: 14px; position: relative; }
+#bsvg { width: 110px; height: 110px; animation: bob 1.6s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-6px); } }
+#bsvg.hit { animation: hit .45s; }
+@keyframes hit { 0%, 40% { filter: brightness(4) saturate(0); } 20% { transform: translateX(-8px); } 60% { transform: translateX(6px); } }
+#bsvg.dead { animation: die 1.2s forwards; }
+@keyframes die { to { transform: scale(1.6) rotate(20deg); opacity: 0; filter: brightness(5); } }
+.bn { font-family: "Dela Gothic One", sans-serif; font-size: 20px; }
+#bhp { height: 16px; border-radius: 9px; background: #120e2a; overflow: hidden; border: 2px solid var(--hot); margin: 6px 0; }
+#bhp i { display: block; height: 100%; background: linear-gradient(90deg, var(--hot), #ff8a3d); transition: width .4s; }
+#hearts { font-size: 22px; letter-spacing: 4px; color: var(--ng); }
+#dmg { position: absolute; left: 20px; top: 6px; font-family: "Dela Gothic One", sans-serif; font-size: 30px; color: var(--gold); opacity: 0; pointer-events: none; text-shadow: 0 0 12px #ff8a3d; white-space: nowrap; }
+#dmg.go { animation: dm .9s ease-out; }
+@keyframes dm { 0% { opacity: 0; transform: translateY(10px) scale(.6); } 20% { opacity: 1; transform: translateY(0) scale(1.2); } 100% { opacity: 0; transform: translateY(-40px) scale(1); } }
+
+/* ===== 演出(ポップアップ・フラッシュ・揺れ・段階) ===== */
+#pop { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%) scale(.4); font-family: "Dela Gothic One", sans-serif; font-size: clamp(34px, 10vw, 70px); pointer-events: none; opacity: 0; z-index: 6; white-space: nowrap; text-shadow: 0 0 18px currentColor; }
+#pop.go { animation: pop .8s ease-out; }
+@keyframes pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 25% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 70% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 140px); background: #0f3d2c; border: 2px solid var(--ok); border-radius: 14px; padding: 10px 18px; z-index: 7; transition: transform .35s; max-width: 90vw; font-weight: 700; }
+#toast.on { transform: translate(-50%, 0); }
+#flash { position: fixed; inset: 0; background: radial-gradient(circle, #fff6c0, #ffd23f88 40%, transparent 75%); opacity: 0; pointer-events: none; z-index: 4; }
+#flash.go { animation: fla .6s ease-out; }
+#flash.red { background: radial-gradient(circle, transparent 30%, #ff2a2a99); }
+@keyframes fla { 15% { opacity: 1; } 100% { opacity: 0; } }
+.shake { animation: shk .35s; }
+@keyframes shk { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(5px, -4px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 4px); } }
+body.s1 { background: #120c2b; }
+body.s2 { background: radial-gradient(circle at 50% 0, #2a0f4a, var(--bg) 70%); }
+body.s3 { background: radial-gradient(circle at 50% 0, #4a0f5a, var(--bg) 75%); }
+body.s3 .card { border-color: var(--hot); box-shadow: 0 0 24px #ff2e8855; }
+body.s4 { background: radial-gradient(circle at 50% 0, #6a1050, #12082a 80%); }
+body.s4 .card { border-color: var(--gold); box-shadow: 0 0 36px #ffd23f66; }
+body.s5 { background: linear-gradient(120deg, #3a0a5a, #0a3a5a, #5a3a0a, #3a0a5a); background-size: 400% 400%; animation: rb 4s linear infinite; }
+body.s5 .card { border-color: #fff; box-shadow: 0 0 48px #ffffff66; }
+@keyframes rb { to { background-position: 400% 0; } }
+body.bossbg { background: radial-gradient(circle at 50% 0, #4a0a1a, var(--bg) 75%); }
+body.fever #meter i { animation: fl .4s steps(2) infinite; }
+@keyframes fl { 50% { filter: hue-rotate(120deg) brightness(1.5); } }
+#fv { position: fixed; top: 10px; right: 12px; z-index: 6; font-family: "Dela Gothic One", sans-serif; color: var(--gold); font-size: 20px; display: none; }
+body.fever #fv { display: block; animation: fl .5s steps(2) infinite; }
+
+/* ===== 結果 ===== */
+#result h2 { font-size: clamp(30px, 8vw, 48px); margin: 0 0 10px; line-height: 1.1; }
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.stats div { background: var(--panel2); border-radius: 12px; padding: 10px 14px; }
+.stats small { color: var(--sub); display: block; font-size: 13px; }
+.stats b { font-family: "Dela Gothic One", sans-serif; font-weight: 400; font-size: 24px; }
+#weak { padding-left: 1.2em; color: var(--sub); }
+#weak li { margin-bottom: 4px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.row button { flex: 1 1 160px; min-height: 48px; border-radius: 12px; border: 0; font-weight: 700; }
+#again { background: var(--hot); color: #fff; } #home { background: var(--line); }

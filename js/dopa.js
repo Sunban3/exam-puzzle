@@ -1,0 +1,404 @@
+// ドパ基本情報 のゲーム本体
+// 問題データは data/fe-*.js(window.QUESTIONS・window.KAMOKU_B)と data/explanations.js(window.EXPLANATIONS)をそのまま使う
+// 流れ: タイトル → start(モード) → next(出題) → answer(回答) → … → end(結果)
+(function () {
+  "use strict";
+
+  // ===================================================================
+  // 1. データの準備
+  // ===================================================================
+  const $ = (s) => document.querySelector(s);
+  const B = document.body;
+  const QA = (window.QUESTIONS || []).filter((q) => q.choices && q.choices.length);  // 科目A
+  const QB = window.KAMOKU_B || [];                                                 // 科目B
+  const EX = window.EXPLANATIONS || {};
+
+  // 分野は tag の「：」の後ろ(例: "テクノロジ：セキュリティ" → "セキュリティ")
+  const field = (q) => (q.tag || "").split("：")[1] || "その他";
+  const FIELDS = [...new Set(QA.map(field))];
+
+  // 年度の表示名
+  const YEAR = { R5: "令和5年度", R6: "令和6年度", R7: "令和7年度", R8: "令和8年度", R01A: "令和元年度秋期", H31S: "平成31年度春期", H30A: "平成30年度秋期", H30S: "平成30年度春期", SA: "サンプル問題", SB: "科目Bサンプル" };
+  const yearLabel = (q) => {
+    const y = String(q.year || "");
+    if (YEAR[y]) return YEAR[y];
+    const m = y.match(/^R(\d)B$/);          // 科目Bの公開問題(R5B など)
+    return m ? "令和" + m[1] + "年度 科目B" : y;
+  };
+
+  // ===================================================================
+  // 2. 保存データ(この端末のブラウザに保存)
+  // ===================================================================
+  // rec   … 問題ごとの記録 { c:正解数, w:不正解数, s:連続正解の段, last:最後に解いた日, due:次に復習する日 }
+  // fld   … 分野ごとの「最後に正解した日」(サビの判定に使う)
+  // days  … 遊んだ日の一覧(連続日数に使う)
+  const KEY = "dopa-fe:v1";
+  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0 };
+  try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 保存が使えなくても遊べる */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 何もしない */ } };
+  let st = {};   // 今のプレイの状態
+
+  // ===================================================================
+  // 3. 日付まわり(端末の日付で数える)
+  // ===================================================================
+  const ds = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const today = () => ds(new Date());
+  const parse = (s) => { const [a, b, c] = s.split("-").map(Number); return new Date(a, b - 1, c); };
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ds(d); };
+  const daysAgo = (s) => (s ? Math.round((parse(today()) - parse(s)) / 864e5) : null);
+  const isRust = (f) => { const d = daysAgo(S.fld[f]); return d !== null && d >= 21; };
+  const streak = () => {   // 今日(まだなら昨日)からさかのぼって、続けて遊んだ日数
+    const set = new Set(S.days);
+    let d = set.has(today()) ? today() : addDays(today(), -1), n = 0;
+    while (set.has(d)) { n++; d = addDays(d, -1); }
+    return n;
+  };
+
+  // ===================================================================
+  // 4. 復習の間隔(間違えた問題は今日、正解すると 1→3→7→14→30日後)
+  // ===================================================================
+  const STEP = [1, 3, 7, 14, 30];
+  const mark = (q, ok) => {
+    const r = S.rec[q.id] || (S.rec[q.id] = { c: 0, w: 0, s: 0 });
+    r.last = today();
+    if (ok) { r.c++; r.due = addDays(today(), STEP[Math.min(r.s, STEP.length - 1)]); r.s++; }
+    else { r.w++; r.s = 0; r.due = today(); }
+    if (!S.days.includes(today())) { S.days.push(today()); S.days = S.days.slice(-400); }
+  };
+
+  // ===================================================================
+  // 5. 数字の表示・サウンド・パーティクル
+  // ===================================================================
+  const U = [[1e16, "京"], [1e12, "兆"], [1e8, "億"], [1e4, "万"]];
+  const fmt = (n) => { for (const [v, u] of U) if (n >= v) return (n / v).toFixed(n / v < 10 ? 2 : 1) + u; return Math.floor(n).toLocaleString(); };
+
+  // 音はファイルを使わず、Web Audio で波形から作る
+  let ac = null;
+  const tone = (f, t, d, type = "square", v = 0.08) => {
+    if (!ac) return;
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(v, ac.currentTime + t);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + d);
+    o.connect(g).connect(ac.destination);
+    o.start(ac.currentTime + t); o.stop(ac.currentTime + t + d + 0.02);
+  };
+  const sOk = (c) => { const b = 440 * 2 ** (Math.min(c, 24) / 12); [0, 4, 7, 12].forEach((s, i) => tone(b * 2 ** (s / 12), i * 0.05, 0.18, c >= 5 ? "sawtooth" : "square")); };
+  const sNg = () => { tone(180, 0, 0.25, "sawtooth", 0.1); tone(120, 0.12, 0.3, "sawtooth", 0.1); };
+  const sFan = () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.09, 0.35, "square", 0.07));
+  const sBonus = () => [1047, 1319, 1568, 2093, 1568, 2093].forEach((f, i) => tone(f, i * 0.06, 0.25, "triangle", 0.09));
+  const sHit = () => { tone(90, 0, 0.2, "sawtooth", 0.15); tone(1400, 0, 0.08, "square", 0.06); tone(700, 0.05, 0.15, "square", 0.05); };
+
+  // BGM(設定でONのときだけ)。8分音符ごとに自分を呼び直す小さなシーケンサー
+  let bgmT = null, beat = 0;
+  const bgm = () => {
+    if (!ac || !st.playing || !S.bgm) return;
+    const s = stage(), boss = st.m === "boss", step = 60 / ((boss ? 140 : 108) + s * 8) / 2;
+    const root = (boss ? [110, 104, 98, 92] : [110, 110, 131, 98])[(beat >> 3) % 4];
+    tone(root * (beat % 2 ? 2 : 1), 0, step * 0.9, "triangle", 0.06);
+    if (s >= 1 && beat % 2 === 1) tone(6000, 0, 0.03, "square", 0.012);
+    if ((s >= 2 || boss) && beat % 4 === 0) tone(60, 0, 0.12, "sine", 0.2);
+    if (s >= 4) tone(root * 8 * 2 ** ([0, 4, 7, 12][beat % 4] / 12), 0, step * 0.5, "square", 0.015);
+    beat++; bgmT = setTimeout(bgm, step * 1000);
+  };
+
+  // 紙吹雪(canvas)。毎フレーム位置を動かし、寿命 l が尽きたら消す
+  const cv = $("#fx"), cx = cv.getContext("2d");
+  let P = [];
+  const fit = () => { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; cx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); };
+  fit(); addEventListener("resize", fit);
+  const COLS = ["#22e6ff", "#ff2e88", "#ffd23f", "#3dffa2", "#ffffff"];
+  const burst = (n, x, y) => {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 7;
+      P.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 3, l: 60 + Math.random() * 40, c: COLS[i % COLS.length], r: 2 + Math.random() * 4 });
+    }
+  };
+  const loop = () => {
+    cx.clearRect(0, 0, innerWidth, innerHeight);
+    P = P.filter((p) => p.l > 0);
+    for (const p of P) { p.x += p.vx; p.y += p.vy; p.vy += 0.18; p.l--; cx.globalAlpha = Math.min(1, p.l / 40); cx.fillStyle = p.c; cx.fillRect(p.x, p.y, p.r, p.r); }
+    cx.globalAlpha = 1;
+    // ドパの数字は、毎フレーム「本当の値との差の12%」ずつ追いかけてパラパラ増やす
+    if (st.playing && st.shown < st.dopa) { st.shown += Math.max(1, (st.dopa - st.shown) * 0.12); if (st.dopa - st.shown < 1) st.shown = st.dopa; $("#dopa").textContent = fmt(st.shown); }
+    requestAnimationFrame(loop);
+  };
+  loop();
+
+  // ポップアップは順番待ちにして1つずつ出す(重なると読めないため)
+  let pq = [], pbusy = false;
+  const popup = (t, c) => { pq.push([t, c]); if (!pbusy) runPop(); };
+  const runPop = () => {
+    const x = pq.shift(); if (!x) { pbusy = false; return; }
+    pbusy = true; const p = $("#pop"); p.textContent = x[0]; p.style.color = x[1];
+    p.classList.remove("go"); void p.offsetWidth; p.classList.add("go");   // offsetWidth を読むとアニメーションを最初からやり直せる
+    setTimeout(runPop, 560);
+  };
+  let tt = null;
+  const toast = (t) => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("on"), 2200); };
+  const flash = (red) => { const f = $("#flash"); f.classList.toggle("red", !!red); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go"); };
+  const shake = () => { const w = $("#wrap"); w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake"); };
+
+  // ===================================================================
+  // 6. デイリークエスト(日付から毎日3つ選ぶ)
+  // ===================================================================
+  const QP = [
+    { t: "10問正解する", goal: 10, ev: "ok" },
+    { t: "5コンボを出す", goal: 5, ev: "combo", max: true },
+    { t: "一発正解を5問", goal: 5, ev: "first" },
+    { t: "セキュリティで2問正解", goal: 2, ev: "ok:セキュリティ" },
+    { t: "データベースで2問正解", goal: 2, ev: "ok:データベース" },
+    { t: "ネットワークで2問正解", goal: 2, ev: "ok:ネットワーク" },
+    { t: "ボスに2回ダメージを与える", goal: 2, ev: "boss" },
+    { t: "復習の問題を3問正解", goal: 3, ev: "review" },
+    { t: "サビた分野を1問みがく", goal: 1, ev: "rust" },
+  ];
+  const initQuest = () => {
+    const t = today();
+    if (S.quest && S.quest.date === t) return;
+    let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0;   // 日付の文字から数を作る → 同じ日なら同じクエスト
+    const pool = QP.map((_, i) => i), pick = [];
+    while (pick.length < 3) { h = (h * 1103515245 + 12345) >>> 0; pick.push(pool.splice(h % pool.length, 1)[0]); }
+    S.quest = { date: t, list: pick.map((k) => ({ k, p: 0, d: false })), all: false };
+    save();
+  };
+  const questEv = (ev, v = 1) => {
+    initQuest();
+    for (const q of S.quest.list) {
+      const d = QP[q.k];
+      if (q.d || d.ev !== ev) continue;
+      q.p = d.max ? Math.max(q.p, v) : q.p + v;
+      if (q.p >= d.goal) { q.p = d.goal; q.d = true; st.dopa += 50000; popup("クエスト達成!", "#3dffa2"); toast("✔ " + d.t + "  +5万ドパ"); sFan(); }
+    }
+    if (!S.quest.all && S.quest.list.every((q) => q.d)) {
+      S.quest.all = true; st.dopa += 500000; popup("デイリー全クリア!!", "#ffd23f");
+      setTimeout(() => { flash(); burst(150, innerWidth / 2, innerHeight * 0.3); }, 400);
+    }
+    save();
+  };
+
+  // ===================================================================
+  // 7. タイトル画面
+  // ===================================================================
+  const renderTitle = () => {
+    initQuest();
+    $("#streak").textContent = streak() + "日";
+    $("#seen").textContent = QA.filter((q) => S.rec[q.id]).length + " / " + QA.length;
+    $("#best").textContent = S.best ? fmt(S.best) : "0";
+    const due = QA.filter((q) => S.rec[q.id] && S.rec[q.id].due <= today()).length;
+    $("#normal-desc").textContent = "科目A " + QA.length + "問。ミスしてもドパは減らない。" + (due ? "復習の時期の問題が" + due + "問あります。" : "復習の時期が来た問題とサビた分野から優先して出る。");
+    $("#qdate").textContent = S.quest.date;
+    $("#quests").innerHTML = S.quest.list.map((q) => { const d = QP[q.k]; return `<div class="qr${q.d ? " done" : ""}" style="--w:${(q.p / d.goal) * 100}%"><div><span>${q.d ? "✔ " : ""}${d.t}</span><span>${q.p}/${d.goal}</span></div><i></i></div>`; }).join("");
+    $("#chips").innerHTML = FIELDS.map((f) => {
+      const d = daysAgo(S.fld[f]);
+      const cls = d === null ? "" : d >= 21 ? "rust" : "shine";
+      const sub = d === null ? "未挑戦" : d >= 21 ? "サビ " + d + "日" : d === 0 ? "きょう解いた" : d + "日前";
+      return `<div class="chip ${cls}"><span></span><small>${sub}</small></div>`;
+    }).join("");
+    $("#chips").querySelectorAll(".chip span").forEach((s, i) => (s.textContent = FIELDS[i]));
+    document.querySelectorAll("[data-n]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.n === S.n)));
+    $("#bgmBtn").textContent = "BGM:" + (S.bgm ? "ON" : "OFF");
+    $("#bgmBtn").setAttribute("aria-pressed", String(S.bgm));
+  };
+
+  const show = (id) => {
+    for (const s of ["#title", "#play", "#result"]) $(s).hidden = s !== id;
+    $("#hud").hidden = $("#meter").hidden = id !== "#play";
+    if (id === "#title") { pq = []; renderTitle(); }   // タイトルに戻ったら、出し残しのポップアップは捨てる
+    scrollTo(0, 0);
+  };
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // ===================================================================
+  // 8. 出題する問題を選ぶ
+  // ===================================================================
+  // ① 復習の時期が来た問題(連続正解の段が低い=苦手なものから)を最大6割
+  // ② まだ解いていない問題(サビた分野を先に)
+  // ③ 足りなければ、それ以外からランダム
+  const pick = (src, n) => {
+    const t = today(), rec = (q) => S.rec[q.id];
+    const due = shuffle(src.filter((q) => rec(q) && rec(q).due <= t)).sort((a, b) => rec(a).s - rec(b).s).slice(0, Math.ceil(n * 0.6));
+    const fresh = shuffle(src.filter((q) => !rec(q))).sort((a, b) => isRust(field(b)) - isRust(field(a)));
+    const out = [...due];
+    for (const q of fresh) { if (out.length >= n) break; out.push(q); }
+    for (const q of shuffle(src.filter((q) => !out.includes(q)))) { if (out.length >= n) break; out.push(q); }
+    return shuffle(out);
+  };
+
+  // ===================================================================
+  // 9. 開始
+  // ===================================================================
+  const BOSS_HP = 3;
+  const BOSSES = ["バグキング", "デッドロック大帝", "メモリリーク将軍", "無限ループ魔王", "ヌルポ伯爵"];
+  const start = (m) => {
+    if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 音なしで続ける */ }
+    const boss = m === "boss";
+    const list = boss ? pick(QB, BOSS_HP) : m === "survival" ? shuffle(QA.slice()) : pick(QA, S.n);
+    st = { m, queue: list.slice(), retry: new Set(), miss: [], dopa: 0, shown: 0, combo: 0, max: 0, ok: 0, first: 0, lv: 1, n: 0,
+      total: list.length, lock: false, playing: true, bhp: BOSS_HP, life: 3 };
+    $("#bossp").hidden = !boss;
+    $("#bsvg").classList.remove("dead", "hit");
+    $("#bsvg").style.filter = "hue-rotate(" + (S.wins * 70) % 360 + "deg)";   // 倒すたびにボスの色が変わる
+    $("#bname").textContent = BOSSES[S.wins % BOSSES.length];
+    B.className = boss ? "bossbg" : "s0";
+    show("#play"); next();
+    clearTimeout(bgmT); beat = 0; bgm();
+    if (boss) { popup("BOSS BATTLE", "#ff2e88"); tone(80, 0, 0.6, "sawtooth", 0.12); }
+  };
+  const stage = () => Math.min(5, Math.floor((st.ok || 0) / 2));   // 演出の段階は「正解数」で決まる → ミスしても下がらない
+  const cls = () => "s" + stage() + (st.combo >= 5 ? " fever" : "") + (st.m === "boss" ? " bossbg" : "");
+
+  // ===================================================================
+  // 10. 出題(問題文・図・表・プログラム・選択肢を組み立てる)
+  // ===================================================================
+  const el = (tag, cl, text) => { const e = document.createElement(tag); if (cl) e.className = cl; if (text != null) e.textContent = text; return e; };
+  const next = () => {
+    if (!st.queue.length) return end();
+    const q = (st.cur = st.queue.shift());
+    st.lock = false; st.wasRust = isRust(field(q));
+    st.wasDue = !!(S.rec[q.id] && S.rec[q.id].due <= today());
+    if (!st.retry.has(q)) st.n++;
+    const mode = st.m === "boss" ? "ボス戦" : st.m === "normal" ? "ノーマル" : "サバイバル";
+    $("#qno").textContent = [st.retry.has(q) ? "解き直し" : "第" + st.n + "問", yearLabel(q) + " 問" + q.no, field(q) + (st.wasRust ? "(サビ中)" : ""), st.wasDue ? "復習" : "", mode].filter(Boolean).join(" ・ ");
+
+    const body = $("#qbody"); body.innerHTML = "";
+    if (q.title) body.append(el("div", "qtitle", q.title));
+    body.append(el("div", "stem", q.stem));
+    if (q.figure) body.append(el("pre", "fig", q.figure));
+    for (const t of q.tables || []) {
+      const w = el("div", "tblwrap"), tb = el("table");
+      if (t.caption) tb.append(el("caption", "", t.caption));
+      if (t.head) { const tr = el("tr"); t.head.forEach((h) => tr.append(el("th", "", h))); tb.append(tr); }
+      (t.rows || []).forEach((r) => { const tr = el("tr"); r.forEach((c) => tr.append(el("td", "", c))); tb.append(tr); });
+      w.append(tb); body.append(w);
+    }
+    for (const im of q.images || []) { const i = el("img", "qimg"); i.src = im.src; i.alt = im.alt || ""; if (im.w) i.style.width = im.w + "px"; body.append(i); }
+    if (q.code) body.append(el("pre", "code", q.code));
+
+    // 選択肢はシャッフルせず、問題冊子と同じ順で 1〜n の番号をつける(過去問の解説の番号とそろえるため)
+    const box = $("#opts"); box.innerHTML = "";
+    q.choices.forEach((c, i) => {
+      const b = el("button", "op"); b.dataset.i = i;
+      b.append(el("span", "n", String(i + 1)));
+      const t = el("span");
+      if (q.choiceImages && q.choiceImages[i]) { const im = el("img"); im.src = q.choiceImages[i].src || q.choiceImages[i]; im.alt = c; t.append(im); } else t.textContent = c;
+      b.append(t); box.append(b);
+    });
+    $("#ex").hidden = true; st.wait = false; hud();
+    $("#play").scrollIntoView({ block: "start" });
+  };
+
+  // ===================================================================
+  // 11. 回答
+  // ===================================================================
+  const answer = (i) => {
+    const q = st.cur;
+    if (st.lock || !q || i >= q.choices.length) return;
+    st.lock = true;
+    const btns = $("#opts").children, boss = st.m === "boss", ok = i === q.answer;
+    const r = btns[i].getBoundingClientRect(), x = r.left + r.width / 2, y = Math.min(r.top + r.height / 2, innerHeight - 40);
+    mark(q, ok);
+
+    if (ok) {
+      btns[i].classList.add("ok");
+      st.combo++; st.max = Math.max(st.max, st.combo); st.ok++;
+      const first = !st.retry.has(q); if (first) st.first++;
+      const bonus = Math.random() < 0.2;                       // 20%で当たり
+      st.dopa += 100 * 1.6 ** st.combo * (bonus ? 5 : 1) * (boss ? 20 : 1) + st.ok * 500;   // コンボで指数的に増える
+      const s = stage(); B.className = cls();
+      sOk(st.combo); burst(30 + s * 30, x, y); if (s >= 2) shake();
+      if (boss) {
+        st.bhp--; sHit();
+        const b = $("#bsvg"); b.classList.remove("hit"); void b.getBoundingClientRect(); b.classList.add("hit");
+        const d = $("#dmg"); d.textContent = (st.combo >= 2 ? "CRITICAL " : "") + "HIT!"; d.classList.remove("go"); void d.offsetWidth; d.classList.add("go");
+        const br = b.getBoundingClientRect(); burst(60, br.left + 55, br.top + 55);
+        questEv("boss");
+      }
+      if (st.wasRust) { popup("サビ落とし!", "#f0a060"); st.dopa += 30000; questEv("rust"); }
+      if (bonus) { sBonus(); flash(); for (let k = 0; k < 3; k++) setTimeout(() => burst(70, Math.random() * innerWidth, innerHeight * 0.35), k * 120); popup("ボーナス×5!!", "#ffd23f"); }
+      else popup(st.combo >= 8 ? "ドパ確!!" : st.combo >= 5 ? "FEVER!" : st.combo >= 3 ? "GREAT!" : "NICE!", ["#22e6ff", "#3dffa2", "#ff2e88", "#ffd23f"][Math.min(3, s)]);
+      if (st.ok % 3 === 0) { st.lv++; setTimeout(() => { popup("LV " + st.lv + " UP!", "#3dffa2"); sFan(); burst(100, innerWidth / 2, innerHeight * 0.4); }, 300); }
+      S.fld[field(q)] = today();
+      questEv("ok"); questEv("ok:" + field(q)); if (first) questEv("first"); questEv("combo", st.combo); if (st.wasDue) questEv("review");
+      save(); hud();
+      if (boss && st.bhp <= 0) {
+        st.won = true; S.wins++; save();
+        setTimeout(() => { $("#bsvg").classList.add("dead"); flash(); sFan(); for (let k = 0; k < 8; k++) setTimeout(() => burst(90, Math.random() * innerWidth, Math.random() * innerHeight * 0.6), k * 150); popup("ボス撃破!!", "#ffd23f"); }, 500);
+      }
+      // 科目Bは正解しても「解き方のポイント」を読んでから進む。科目Aはテンポ重視で自動で次へ
+      if (boss) showEx(q, true, st.won);
+      else setTimeout(next, (s >= 3 ? 900 : 650) + (st.ok % 3 === 0 ? 500 : 0));
+    } else {
+      btns[i].classList.add("ng"); btns[q.answer].classList.add("ok");
+      st.combo = 0; if (!st.miss.includes(q)) st.miss.push(q);
+      B.className = cls(); sNg();
+      if (boss) { st.life--; flash(true); shake(); popup(st.life > 0 ? "ダメージを受けた!" : "やられた…", "#ff5a5a"); }
+      if (st.m !== "survival") { st.retry.add(q); st.queue.push(q); }   // 間違えた問題は最後にもう一度出す
+      save(); hud();
+      showEx(q, false, st.m === "survival" || (boss && st.life <= 0));
+    }
+  };
+
+  // 解説の欄。科目Aは explanations.js、科目Bは問題データの point を出す
+  const showEx = (q, ok, over) => {
+    const ex = $("#ex"); ex.hidden = false; ex.innerHTML = "";
+    const head = el("div");
+    if (ok) head.append(el("b", "good", "正解!"));
+    else { head.append(el("b", "", "おしい!")); head.append(" 正解は " + (q.answer + 1) + "「" + q.choices[q.answer] + "」"); }
+    ex.append(head);
+    const why = EX[q.id] || q.point;
+    if (why) ex.append(el("div", "why", (q.point && !EX[q.id] ? "解き方のポイント：" : "") + why));
+    const btn = el("button", "", over || st.won ? "結果を見る(Enter)" : "次へ(Enter)"); btn.id = "next";
+    btn.onclick = go; ex.append(btn);
+    st.wait = true; st.over = over || st.won;
+    ex.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+  const go = () => { if (!st.wait) return; st.wait = false; st.over ? end() : next(); };
+
+  const hud = () => {
+    $("#combo").textContent = st.combo; $("#lv").textContent = "LV " + st.lv;
+    $("#left").textContent = st.m === "boss" ? "HP " + Math.max(0, st.bhp) : st.m === "survival" ? "∞" : st.queue.length + (st.wait ? 0 : 1);
+    $("#meter i").style.width = Math.min(100, (st.combo / 15) * 100) + "%";
+    $("#bhp i").style.width = (Math.max(0, st.bhp) / BOSS_HP) * 100 + "%";
+    $("#hearts").textContent = "♥".repeat(Math.max(0, st.life)) + "♡".repeat(3 - Math.max(0, st.life));
+  };
+
+  // ===================================================================
+  // 12. 結果
+  // ===================================================================
+  const end = () => {
+    st.playing = false; st.wait = false; clearTimeout(bgmT);
+    B.className = "s0"; show("#result");
+    const boss = st.m === "boss", answered = st.n || 1;
+    $("#rt").textContent = boss ? (st.won ? "ボス撃破!!" : "ボスに負けた…") : st.m === "survival" ? st.ok + "問連続でストップ" : st.first === st.total ? "全問一発正解!" : "クリア!";
+    $("#r1").textContent = fmt(st.dopa); $("#r2").textContent = st.max;
+    $("#r3").textContent = Math.round((st.first / answered) * 100) + "%";
+    $("#r4").textContent = st.ok + " / " + (st.m === "survival" ? st.n : st.total);
+    const wk = $("#wk"); wk.innerHTML = "";
+    if (st.miss.length) {
+      wk.append(el("div", "", "間違えた問題(次から優先して復習に出ます)")); wk.firstChild.style.fontWeight = "700";
+      const ul = el("ul"); ul.id = "weak";
+      st.miss.forEach((q) => ul.append(el("li", "", yearLabel(q) + " 問" + q.no + "(" + field(q) + ")" + (q.title ? " " + q.title : ""))));
+      wk.append(ul);
+    }
+    if (st.dopa > (S.best || 0)) { S.best = st.dopa; save(); }
+    if (st.won || st.first === st.total || st.ok >= 10) { sFan(); for (let k = 0; k < 6; k++) setTimeout(() => burst(80, Math.random() * innerWidth, innerHeight * 0.3), k * 180); }
+  };
+
+  // ===================================================================
+  // 13. 操作
+  // ===================================================================
+  document.querySelectorAll(".mode").forEach((b) => (b.onclick = () => start(b.dataset.m)));
+  document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.n = +b.dataset.n; save(); renderTitle(); }));
+  $("#opts").addEventListener("click", (e) => { const b = e.target.closest(".op"); if (b) answer(+b.dataset.i); });
+  $("#again").onclick = () => start(st.m);
+  $("#home").onclick = () => show("#title");
+  $("#quit").onclick = () => end();
+  $("#bgmBtn").onclick = () => { S.bgm = !S.bgm; save(); renderTitle(); };
+  addEventListener("keydown", (e) => {
+    if ($("#play").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (st.wait && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); return; }
+    if (/^[0-9]$/.test(e.key)) answer(e.key === "0" ? 9 : +e.key - 1);   // 1〜9、0は10番目(科目Bの10択用)
+  });
+  renderTitle();
+})();

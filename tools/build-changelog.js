@@ -54,12 +54,16 @@ console.log(`CHANGELOG.md を作りました(${list.length}日分・${total}件)
 // URL の後ろに ?v=版 をつけて、更新のたびに版を変えると、ブラウザは「別のファイル」とみなして新しく取りに行く
 // 版は「いちばん新しい更新の日付.更新の件数」。更新履歴を1行足すたびに、自動で変わる
 const version = `${list[0].date}.${total}`;
-const htmlPath = path.join(__dirname, "..", "index.html");
-const html = fs.readFileSync(htmlPath, "utf8");
-let count = 0;
-const stamped = html.replace(/((?:src|href)="(?:css|js|data)\/[^"?]+\.(?:css|js))(?:\?v=[^"]*)?"/g, (_, url) => {
-  count += 1;
-  return `${url}?v=${version}"`;
-});
-if (stamped !== html) fs.writeFileSync(htmlPath, stamped); // 改行コードなど、ほかの部分はそのまま
-console.log(`index.html の ${count}ファイルを ?v=${version} にしました`);
+// index.html(ドパ基本情報)と classic.html(前のアプリ)の両方を書き換える
+for (const name of ["index.html", "classic.html"]) {
+  const htmlPath = path.join(__dirname, "..", name);
+  if (!fs.existsSync(htmlPath)) continue;
+  const html = fs.readFileSync(htmlPath, "utf8");
+  let count = 0;
+  const stamped = html.replace(/((?:src|href)="(?:css|js|data)\/[^"?]+\.(?:css|js))(?:\?v=[^"]*)?"/g, (_, url) => {
+    count += 1;
+    return `${url}?v=${version}"`;
+  });
+  if (stamped !== html) fs.writeFileSync(htmlPath, stamped); // 改行コードなど、ほかの部分はそのまま
+  console.log(`${name} の ${count}ファイルを ?v=${version} にしました`);
+}
