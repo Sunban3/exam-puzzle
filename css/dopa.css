@@ -193,3 +193,15 @@ body.fever #fv { display: block; animation: fl .5s steps(2) infinite; }
 #mbar button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 #mclose { background: var(--gold) !important; color: #0d0a1f; font-weight: 700; border-color: var(--gold) !important; }
 #wrap { padding-bottom: 96px; }   /* 右下のメモボタンが最後の選択肢にかぶらないように */
+
+/* ===== クラウド同期 ===== */
+.sync { margin-top: 18px; background: var(--panel2); border-radius: 12px; padding: 10px 14px; }
+.sync summary { cursor: pointer; font-weight: 700; min-height: 28px; }
+.sync p { margin: 8px 0 0; }
+.sync-msg { color: var(--sub); font-size: 13px; }
+.sync-msg.warn { color: var(--gold); }
+.sync-form, .sync-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sync-form input { flex: 1 1 180px; min-height: 44px; font-size: 16px; background: #0a0818; color: var(--ink); border: 2px solid var(--line); border-radius: 10px; padding: 0 10px; }
+.sync-form button, .sync-row button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); font-weight: 700; }
+.sync-form button[type=submit] { background: var(--cy); color: #0d0a1f; border-color: var(--cy); }
+.ana-open { white-space: nowrap; gap: 12px; } .ana-open span { white-space: normal; text-align: right; }

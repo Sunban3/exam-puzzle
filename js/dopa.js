@@ -37,7 +37,11 @@
   let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {} };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 保存が使えなくても遊べる */ }
   if (!S.v2) { S.n = "r"; S.v2 = true; }   // 問題数は「ランダム」を最初の設定にする(前に5/10/20を選んでいた人もいったんランダムへ)
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 何もしない */ } };
+  let applying = false;   // クラウドから合わせた記録を書き込んでいる最中(それ自体は「変更」として送り返さない)
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 何もしない */ }
+    if (!applying && window.DopaSync) window.DopaSync.changed();   // 少し待ってからクラウドにも送る(js/dopa-sync.js)
+  };
   let st = {};   // 今のプレイの状態
 
   // ===================================================================
@@ -609,5 +613,17 @@
     if (st.wait && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); return; }
     if (/^[0-9]$/.test(e.key)) answer(e.key === "0" ? 9 : +e.key - 1);   // 1〜9、0は10番目(科目Bの10択用)
   });
+  // クラウド同期をつなぐ。get で今の記録を渡し、set で合わせた記録を受け取って画面も描き直す
+  if (window.DopaSync) {
+    window.DopaSync.init({
+      get: () => JSON.parse(JSON.stringify(S)),
+      set: (merged) => {
+        S = merged; applying = true; save(); applying = false;
+        if (!$("#title").hidden) renderTitle();
+        if (!$("#analysis").hidden) renderAnalysis();
+      },
+    });
+    window.DopaSync.mount($("#syncBody"), $("#syncSum"));
+  }
   renderTitle();
 })();
