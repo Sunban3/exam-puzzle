@@ -510,7 +510,13 @@
       area.append(el("span", "tin", v), el("span", "tcaret"), el("span", "trest", model.slice(v.length)));
     };
     paint();
-    area.onclick = () => inp.focus();
+    // 本物の入力欄は見えないので、カーソルはいつも最後に固定する(途中に入ると、BackSpaceで途中の字が消える)
+    const toEnd = () => { if (!inp.isComposing) { const n = inp.value.length; inp.setSelectionRange(n, n); } };
+    inp.addEventListener("compositionstart", () => (inp.isComposing = true));
+    inp.addEventListener("compositionend", () => (inp.isComposing = false));
+    ["focus", "select", "keyup", "mouseup"].forEach((ev) => inp.addEventListener(ev, () => setTimeout(toEnd, 0)));
+    inp.addEventListener("keydown", (e) => { if (/^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(e.key) && !e.isComposing) e.preventDefault(); });   // 矢印でカーソルを動かさない
+    area.onclick = () => { inp.focus(); toEnd(); };
     const check = () => {
       if (inp.disabled || norm(inp.value) !== norm(model)) return;
       inp.disabled = true; box.classList.add("done");
@@ -611,6 +617,8 @@
       if (!ok) ex.append(traceBox(q));
       const more = el("details", "tmore"); more.append(el("summary", "", "くわしく(意味・語源・自分の答え)"));
       more.append(typedBox(st.typed));
+      // 「くわしく」を開け閉めしても、なぞっている途中なら入力欄に戻す(戻さないとキーが M=メモ・Enter=次へ に取られる)
+      more.addEventListener("toggle", () => { const g = ex.querySelector(".trace:not(.done) .tghost"); if (g) g.focus({ preventScroll: true }); });
       if (why) more.append(el("div", "why", why));
       if (!ok) more.append(reasonBox(q));
       ex.append(more);
@@ -992,6 +1000,9 @@
   addEventListener("keydown", (e) => {
     if ($("#play").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     if (memo.open) { if (e.key === "m" || e.key === "M" || e.key === "Escape") closeMemo(); return; }   // メモ中は答えない
+    // なぞっている途中で入力欄からフォーカスが外れていたら、キーは全部なぞりの欄へ戻す(M=メモ や Enter=次へ にしない)
+    const ghost = $("#ex .trace:not(.done) .tghost");
+    if (ghost && !/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) { ghost.focus({ preventScroll: true }); return; }
     if ((e.key === "m" || e.key === "M") && !/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) { openMemo(); return; }
     if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;   // メモを書いている間はキー操作で答えない
     if (e.key === "b" || e.key === "B") { toggleFlag(); return; }   // B = ブックマーク(あとで調べる)
