@@ -441,33 +441,36 @@
     const body = $("#qbody"), f = el("form", "tform"), inp = el("input"), go = el("button", "", "判定!");
     inp.type = "text"; inp.autocomplete = "off"; inp.placeholder = "意味を自分の言葉で(Enterで判定)";
     go.type = "submit";
+    const idk = el("button", "idk", "わからない"); idk.type = "button";   // あきらめて見本をなぞる
     const ai = window.DopaSync && window.DopaSync.isLoggedIn();
     const hint = el("div", "thint", ai ? "🤖 AIが意味で判定します(自分の言葉でOK)" : "ログインしていないので、キーワードで判定します(タイトルの「☁ クラウド同期」からログインするとAI判定)");
-    f.append(inp, go); body.append(f, hint);
+    f.append(inp, go, idk); body.append(f, hint);
     if (ai) paintLeft();
     f.onsubmit = (e) => { e.preventDefault(); submitTyped(q, inp, go); };
+    idk.onclick = () => { idk.disabled = true; submitTyped(q, inp, go, true); };
     setTimeout(() => inp.focus({ preventScroll: true }), 50);
   };
 
   // 判定:AIが使えればAI、だめならキーワード。待っている間はドラムロール
-  const submitTyped = async (q, inp, go) => {
-    const text = inp.value;
-    if (st.lock || st.judging || !text.trim()) return;
+  // giveUp = 「わからない」を押した。AIには見本だけ作ってもらい、判定はいつも ✗
+  const submitTyped = async (q, inp, go, giveUp) => {
+    const text = giveUp ? "" : inp.value;
+    if (st.lock || st.judging || (!giveUp && !text.trim())) return;
     st.judging = true; inp.disabled = go.disabled = true; stopTimer();
-    const kw = T.grade(q.card, text);
+    const kw = giveUp ? null : T.grade(q.card, text);
     let ai = null;
     if (window.DopaSync && window.DopaSync.isLoggedIn()) {
       const h = $("#qbody .thint"); if (h) { h.textContent = "🤖 判定中…"; h.classList.add("judging"); }
       let k = 0; const drum = setInterval(() => tone(140 + (k++ % 8) * 30, 0, 0.06, "square", 0.05), 110);   // ドラムロール
-      ai = await callJudge({ term: q.card.term, meaning: q.card.meanings.join(" ／ "), keywords: (T.keywordsOf(q.card) || []).map((w) => w[0]), answer: text });
+      ai = await callJudge({ term: q.card.term, meaning: q.card.meanings.join(" ／ "), keywords: (T.keywordsOf(q.card) || []).map((w) => w[0]), answer: giveUp ? "わからない" : text });
       clearInterval(drum);
       if (h) h.classList.remove("judging");
       if (st.cur !== q || !st.playing) return;   // 待っている間にやめていたら何もしない
     }
     const aiOk = !!(ai && !ai.error && ["ok", "partial", "ng"].includes(ai.verdict));
-    const verdict = aiOk ? ai.verdict : kw ? (kw.ok ? "ok" : "ng") : "ng";
+    const verdict = giveUp ? "ng" : aiOk ? ai.verdict : kw ? (kw.ok ? "ok" : "ng") : "ng";
     // 自分の言葉ボーナス:AIは◯なのに、キーワードは合格ラインに届いていない(暗記した言葉ではなく、自分の言い方で説明できた)
-    st.typed = { text, verdict, ai: aiOk ? ai : null, aiError: ai && !aiOk ? ai.error : null, kw, own: aiOk && verdict === "ok" && !!kw && !kw.ok };
+    st.typed = { text, giveUp: !!giveUp, verdict, ai: aiOk ? ai : null, aiError: ai && !aiOk ? ai.error : null, kw, own: aiOk && verdict === "ok" && !!kw && !kw.ok };
     st.judging = false;
     answer(verdict === "ok" ? q.answer : -2);
   };
@@ -479,7 +482,7 @@
       if (t.ai.missing && t.ai.missing.length) { const row = el("div", "tchips"); t.ai.missing.forEach((m) => row.append(el("span", "tchip miss", "足りない:" + m))); box.append(row); }
     } else if (t.aiError) box.append(el("p", "tcomment", t.aiError === "limit" ? "🤖 今日のAI判定の上限に達したので、キーワードで判定しました" : "🤖 AIにつながらなかったので、キーワードで判定しました"));
     if (t.own) box.append(el("p", "tcomment good", "キーワードに頼らず、自分の言葉で説明できました!"));
-    const mine = el("div", "tmine"); mine.append(el("small", "", "あなたの答え"), el("div", "", t.text)); box.append(mine);
+    const mine = el("div", "tmine"); mine.append(el("small", "", "あなたの答え"), el("div", "", t.giveUp ? "(わからない)" : t.text)); box.append(mine);
     if (t.kw) { const row = el("div", "tchips"); t.kw.groups.forEach((g) => row.append(el("span", "tchip " + (g.hit ? "hit" : "miss"), (g.hit ? "✓ " : "✗ ") + g.word))); box.append(row); }
     if (aiLeft !== null && t.ai) box.append(el("small", "tleft", "今日のAI判定 のこり " + aiLeft + "回"));
     return box;
@@ -584,7 +587,7 @@
     } else {
       if (i >= 0) btnOf(i).classList.add("ng");
       else if (i === -1) popup("時間切れ!", "#ff5a5a");
-      else popup(st.typed && st.typed.verdict === "partial" ? "おしい!" : "ちがう!", "#ff5a5a");
+      else popup(st.typed && st.typed.giveUp ? "覚えよう!" : st.typed && st.typed.verdict === "partial" ? "おしい!" : "ちがう!", st.typed && st.typed.giveUp ? "#ffd23f" : "#ff5a5a");
       const ba = btnOf(q.answer); if (ba) ba.classList.add("ok");
       if (st.rule === "keep") toast("コンボ保護! コンボはそのまま");   // ルール「コンボ保護」はミスしてもコンボが切れない
       else st.combo = 0;
@@ -604,7 +607,7 @@
     const head = el("div");
     if (q.typing) {
       const v = (st.typed && st.typed.verdict) || (ok ? "ok" : "ng");
-      head.append(el("b", ok ? "good" : "", { ok: "◯ 合っています!", partial: "△ おしい!", ng: "✗ ちがいます" }[v]));
+      head.append(el("b", ok ? "good" : "", st.typed && st.typed.giveUp ? "🤔 わからない → 見本で覚えよう" : { ok: "◯ 合っています!", partial: "△ おしい!", ng: "✗ ちがいます" }[v]));
     } else if (ok) head.append(el("b", "good", "正解!"));
     else if (q.kind === "term") { head.append(el("b", "", "おしい!")); head.append(" 正解は「" + q.choices[q.answer] + "」"); }
     else { head.append(el("b", "", "おしい!")); head.append(" 正解は " + (st.order.indexOf(q.answer) + 1) + "「" + q.choices[q.answer] + "」"); }
@@ -612,7 +615,7 @@
     const why = EX[q.id] || q.point;
     if (q.typing && st.typed) {
       // 打ち込みはすっきり:AIのひとこと → (△✗なら)なぞる → 残りは「くわしく」にしまう
-      const c = st.typed.ai && st.typed.ai.comment;
+      const c = !st.typed.giveUp && st.typed.ai && st.typed.ai.comment;   // わからないのときは、AIのひとことは出さない
       if (c) ex.append(el("p", "tcomment", "🤖 " + c));
       if (!ok) ex.append(traceBox(q));
       const more = el("details", "tmore"); more.append(el("summary", "", "くわしく(意味・語源・自分の答え)"));

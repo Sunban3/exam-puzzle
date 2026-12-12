@@ -294,6 +294,8 @@ body.rush .slot { border-color: #fff; background: linear-gradient(120deg, #5a0a5
 .tform { display: flex; gap: 8px; margin-top: 14px; }
 .tform input { flex: 1; min-height: 52px; font-size: 17px; background: #0a0818; color: var(--ink); border: 2px solid var(--cy); border-radius: 12px; padding: 0 12px; }
 .tform input:disabled { opacity: .6; }
+.tform button.idk { background: transparent; color: var(--sub); border: 2px solid var(--line); font-family: inherit; font-size: 15px; padding: 0 14px; }
+.tform button:disabled { opacity: .5; }
 .tform button { min-height: 52px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--cy); color: #0d0a1f; font-family: "Dela Gothic One", sans-serif; font-size: 18px; }
 .thint { margin-top: 8px; font-size: 13px; color: var(--sub); }
 .thint.judging { color: var(--gold); font-weight: 700; animation: fl .4s steps(2) infinite; }
