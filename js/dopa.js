@@ -18,7 +18,7 @@
   const FIELDS = [...new Set(QA.map(field))];
 
   // 年度の表示名
-  const YEAR = { R5: "令和5年度", R6: "令和6年度", R7: "令和7年度", R8: "令和8年度", R01A: "令和元年度秋期", H31S: "平成31年度春期", H30A: "平成30年度秋期", H30S: "平成30年度春期", SA: "サンプル問題", SB: "科目Bサンプル" };
+  const YEAR = { R5: "令和5年度", R6: "令和6年度", R7: "令和7年度", R8: "令和8年度", R1A: "令和元年度秋期", R01A: "令和元年度秋期", H31S: "平成31年度春期", H30A: "平成30年度秋期", H30S: "平成30年度春期", SA: "サンプル問題", SB: "科目Bサンプル問題", SBS: "科目Bサンプル問題セット" };
   const yearLabel = (q) => {
     const y = String(q.year || "");
     if (YEAR[y]) return YEAR[y];
@@ -33,7 +33,8 @@
   // fld   … 分野ごとの「最後に正解した日」(サビの判定に使う)
   // days  … 遊んだ日の一覧(連続日数に使う)
   const KEY = "dopa-fe:v1";
-  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0 };
+  // notes … 間違えた問題の振り返り { 問題id: { r:理由, t:メモ, at:日付 } }
+  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {} };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 保存が使えなくても遊べる */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 何もしない */ } };
   let st = {};   // 今のプレイの状態
@@ -152,7 +153,19 @@
     { t: "ボスに2回ダメージを与える", goal: 2, ev: "boss" },
     { t: "復習の問題を3問正解", goal: 3, ev: "review" },
     { t: "サビた分野を1問みがく", goal: 1, ev: "rust" },
+    { t: "間違えた理由を2回つける", goal: 2, ev: "reflect" },
   ];
+
+  // 間違えた理由と、多かったときのアドバイス(前のアプリの自己分析と同じ分け方)
+  const REASONS = [
+    { k: "unknown", t: "知らなかった", a: "知らない用語が多いみたい。前のアプリの「用語カード」「用語あてはめ」で、用語と意味をセットで覚えよう。" },
+    { k: "confused", t: "似た用語と混同", a: "似た用語の取り違えが多いみたい。間違えた2つを並べて、違いを1行でメモしておくと効く。" },
+    { k: "calc", t: "計算ミス", a: "計算ミスが多いみたい。途中式を紙に書いて、単位をそろえてから計算しよう。" },
+    { k: "misread", t: "読み違い", a: "読み違いが多いみたい。「適切なもの／適切でないもの」や条件の数字を、指でなぞるつもりで読もう。" },
+    { k: "time", t: "時間が足りない", a: "時間が足りないことが多いみたい。科目Bは追う変数を絞って、選択肢を当てはめて消す練習をしよう。" },
+    { k: "unclear", t: "解説がわかりにくい", a: "「わかりにくい」問題がたまっている。解説を読み直して、自分の言葉でメモし直そう。" },
+  ];
+  const RMAP = Object.fromEntries(REASONS.map((r) => [r.k, r]));
   const initQuest = () => {
     const t = today();
     if (S.quest && S.quest.date === t) return;
@@ -197,12 +210,14 @@
     }).join("");
     $("#chips").querySelectorAll(".chip span").forEach((s, i) => (s.textContent = FIELDS[i]));
     document.querySelectorAll("[data-n]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.n === S.n)));
+    const nw = Object.keys(S.rec).filter((id) => S.rec[id].w > 0).length;
+    $("#anaHint").textContent = nw ? "苦手 " + nw + "問・分野ごとの正解率・間違えた理由" : "分野ごとの正解率・間違えた理由";
     $("#bgmBtn").textContent = "BGM:" + (S.bgm ? "ON" : "OFF");
     $("#bgmBtn").setAttribute("aria-pressed", String(S.bgm));
   };
 
   const show = (id) => {
-    for (const s of ["#title", "#play", "#result"]) $(s).hidden = s !== id;
+    for (const s of ["#title", "#play", "#result", "#analysis"]) $(s).hidden = s !== id;
     $("#hud").hidden = $("#meter").hidden = id !== "#play";
     if (id === "#title") { pq = []; renderTitle(); }   // タイトルに戻ったら、出し残しのポップアップは捨てる
     scrollTo(0, 0);
@@ -230,12 +245,13 @@
   // ===================================================================
   const BOSS_HP = 3;
   const BOSSES = ["バグキング", "デッドロック大帝", "メモリリーク将軍", "無限ループ魔王", "ヌルポ伯爵"];
-  const start = (m) => {
+  // m … "normal" / "survival" / "boss" / "drill"(自己分析の苦手問題で特訓)。drill のときは list に問題を渡す
+  const start = (m, given) => {
     if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 音なしで続ける */ }
     const boss = m === "boss";
-    const list = boss ? pick(QB, BOSS_HP) : m === "survival" ? shuffle(QA.slice()) : pick(QA, S.n);
-    st = { m, queue: list.slice(), retry: new Set(), miss: [], dopa: 0, shown: 0, combo: 0, max: 0, ok: 0, first: 0, lv: 1, n: 0,
-      total: list.length, lock: false, playing: true, bhp: BOSS_HP, life: 3 };
+    const list = given ? shuffle(given.slice()) : boss ? pick(QB, BOSS_HP) : m === "survival" ? shuffle(QA.slice()) : pick(QA, S.n);
+    st = { m, given, queue: list.slice(), retry: new Set(), miss: [], dopa: 0, shown: 0, combo: 0, max: 0, ok: 0, first: 0, lv: 1, n: 0,
+      total: list.length, lock: false, playing: true, bhp: BOSS_HP, life: 3, reflected: new Set() };
     $("#bossp").hidden = !boss;
     $("#bsvg").classList.remove("dead", "hit");
     $("#bsvg").style.filter = "hue-rotate(" + (S.wins * 70) % 360 + "deg)";   // 倒すたびにボスの色が変わる
@@ -258,7 +274,7 @@
     st.lock = false; st.wasRust = isRust(field(q));
     st.wasDue = !!(S.rec[q.id] && S.rec[q.id].due <= today());
     if (!st.retry.has(q)) st.n++;
-    const mode = st.m === "boss" ? "ボス戦" : st.m === "normal" ? "ノーマル" : "サバイバル";
+    const mode = { boss: "ボス戦", normal: "ノーマル", survival: "サバイバル", drill: "苦手特訓" }[st.m];
     $("#qno").textContent = [st.retry.has(q) ? "解き直し" : "第" + st.n + "問", yearLabel(q) + " 問" + q.no, field(q) + (st.wasRust ? "(サビ中)" : ""), st.wasDue ? "復習" : "", mode].filter(Boolean).join(" ・ ");
 
     const body = $("#qbody"); body.innerHTML = "";
@@ -348,11 +364,38 @@
     ex.append(head);
     const why = EX[q.id] || q.point;
     if (why) ex.append(el("div", "why", (q.point && !EX[q.id] ? "解き方のポイント：" : "") + why));
+    if (!ok) ex.append(reasonBox(q));
     const btn = el("button", "", over || st.won ? "結果を見る(Enter)" : "次へ(Enter)"); btn.id = "next";
     btn.onclick = go; ex.append(btn);
     st.wait = true; st.over = over || st.won;
     ex.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
+  // 「なぜ間違えた?」の欄。理由はワンタップ、メモは任意。理由をつけると振り返りボーナス
+  const reasonBox = (q) => {
+    const box = el("div", "reasons"), note = S.notes[q.id] || {};
+    box.append(el("p", "", "なぜ間違えた?(タップで記録)"));
+    const row = el("div", "rbtns");
+    REASONS.forEach((r) => {
+      const b = el("button", "", r.t); b.type = "button";
+      b.setAttribute("aria-pressed", String(note.r === r.k));
+      b.onclick = () => {
+        const n = (S.notes[q.id] = S.notes[q.id] || {});
+        const firstTime = !st.reflected.has(q.id);   // ボーナスは1問につき1プレイ1回まで
+        n.r = r.k; n.at = today();
+        row.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        if (firstTime) { st.reflected.add(q.id); st.dopa += 10000; toast("振り返りボーナス +1万ドパ"); tone(880, 0, 0.12, "triangle", 0.08); questEv("reflect"); }
+        save();
+      };
+      row.append(b);
+    });
+    box.append(row);
+    const ta = el("textarea"); ta.placeholder = "メモ(任意)：たとえば「ハブとスイッチを逆に覚えてた」";
+    ta.value = note.t || "";
+    ta.oninput = () => { const n = (S.notes[q.id] = S.notes[q.id] || {}); n.t = ta.value; n.at = today(); save(); };
+    box.append(ta);
+    return box;
+  };
+
   const go = () => { if (!st.wait) return; st.wait = false; st.over ? end() : next(); };
 
   const hud = () => {
@@ -386,17 +429,114 @@
   };
 
   // ===================================================================
-  // 13. 操作
+  // 13. 自己分析
+  // ===================================================================
+  const MIN = 5, STRONG = 0.8, WEAK = 0.6;   // 判定には5回以上の解答が必要。80%以上で得意、60%未満で苦手
+  const pct = (c, a) => (a ? Math.round((c / a) * 100) : 0);
+  const ALL = QA.concat(QB);
+  const BY_ID = new Map(ALL.map((q) => [q.id, q]));
+  const shortQ = (q) => { const t = q.title || q.stem.split("\n")[0]; return t.length > 50 ? t.slice(0, 50) + "…" : t; };
+
+  const renderAnalysis = () => {
+    const body = $("#anaBody"); body.innerHTML = "";
+    const done = ALL.filter((q) => S.rec[q.id]);
+    if (!done.length) { body.append(el("p", "note", "まだ記録がありません。ノーマルかボス戦を1回遊ぶと、ここに分析が出ます。")); return; }
+
+    // --- 全体 ---
+    let c = 0, w = 0; done.forEach((q) => { c += S.rec[q.id].c; w += S.rec[q.id].w; });
+    const due = done.filter((q) => S.rec[q.id].due <= today()).length;
+    const sum = el("div", "stats");
+    [["解答数", c + w], ["正解率", pct(c, c + w) + "%"], ["解いた問題", done.length + " / " + ALL.length], ["復習待ち", due + "問"]].forEach(([k, v]) => {
+      const d = el("div"); d.append(el("small", "", k), el("b", "", String(v))); sum.append(d);
+    });
+    body.append(sum);
+
+    // --- 分野ごと(苦手な順) ---
+    body.append(el("h3", "", "分野ごとの正解率"));
+    body.append(el("p", "note", MIN + "回以上解いた分野だけ、得意(80%以上)・苦手(60%未満)を判定します"));
+    const per = new Map();
+    done.forEach((q) => { const f = (q.tag || "").startsWith("科目B") ? "科目B" : field(q); const a = per.get(f) || { f, c: 0, n: 0 }; a.c += S.rec[q.id].c; a.n += S.rec[q.id].c + S.rec[q.id].w; per.set(f, a); });
+    const rows = [...per.values()].sort((a, b) => a.c / a.n - b.c / b.n);
+    const bars = el("div", "bars");
+    rows.forEach((r) => {
+      const rate = r.c / r.n, judged = r.n >= MIN;
+      const kind = judged && rate >= STRONG ? "strong" : judged && rate < WEAK ? "weak" : "";
+      const b = el("div", "bar " + kind), lb = el("div", "lb", r.f);
+      if (kind) lb.append(el("span", "tag " + (kind === "weak" ? "w" : "s"), kind === "weak" ? "苦手" : "得意"));
+      const tr = el("div", "tr"), i = el("i"); i.style.width = pct(r.c, r.n) + "%"; tr.append(i);
+      b.append(lb, tr, el("div", "v", pct(r.c, r.n) + "% (" + r.n + ")"));
+      bars.append(b);
+    });
+    body.append(bars);
+
+    // --- 間違えた理由 ---
+    const notes = Object.entries(S.notes).filter(([id, n]) => BY_ID.has(id) && n.r);
+    body.append(el("h3", "", "間違えた理由"));
+    if (!notes.length) body.append(el("p", "note", "間違えたときに「なぜ間違えた?」をタップすると、ここに内訳が出ます。"));
+    else {
+      const cnt = {}; notes.forEach(([, n]) => (cnt[n.r] = (cnt[n.r] || 0) + 1));
+      const rb = el("div", "bars"), top = Object.entries(cnt).sort((a, b) => b[1] - a[1]);
+      top.forEach(([k, n]) => {
+        const b = el("div", "bar"), tr = el("div", "tr"), i = el("i");
+        i.style.width = pct(n, notes.length) + "%"; i.style.background = "var(--gold)"; tr.append(i);
+        b.append(el("div", "lb", RMAP[k].t), tr, el("div", "v", n + "回")); rb.append(b);
+      });
+      body.append(rb, el("div", "advice", RMAP[top[0][0]].a));
+    }
+
+    // --- 苦手な問題トップ10(正解率が低い順、同じなら間違えた回数が多い順) ---
+    const weakQ = done.filter((q) => S.rec[q.id].w > 0)
+      .sort((a, b) => { const ra = S.rec[a.id], rb2 = S.rec[b.id]; return ra.c / (ra.c + ra.w) - rb2.c / (rb2.c + rb2.w) || rb2.w - ra.w; })
+      .slice(0, 10);
+    body.append(el("h3", "", "苦手な問題トップ10"));
+    if (!weakQ.length) body.append(el("p", "note", "まだ間違えた問題はありません。"));
+    else {
+      const ul = el("ul", "wlist");
+      weakQ.forEach((q) => {
+        const r = S.rec[q.id], li = el("li", "", shortQ(q));
+        li.append(el("small", "", yearLabel(q) + " 問" + q.no + " ・ " + field(q) + " ・ 正解率 " + pct(r.c, r.c + r.w) + "%(" + r.c + "/" + (r.c + r.w) + ")"));
+        ul.append(li);
+      });
+      const drill = el("button", "drill", "この" + weakQ.length + "問で特訓する");
+      const onlyA = weakQ.filter((q) => !q.code);   // 科目Bは長いのでボス戦で。特訓は科目Aだけにする
+      drill.textContent = onlyA.length ? "科目Aの" + onlyA.length + "問で特訓する" : "科目Bの苦手はボス戦で出ます";
+      drill.disabled = !onlyA.length;
+      drill.onclick = () => start("drill", onlyA);
+      body.append(ul, drill);
+    }
+
+    // --- 振り返りメモ(新しい順) ---
+    const memos = Object.entries(S.notes).filter(([id, n]) => BY_ID.has(id) && n.t && n.t.trim()).sort((a, b) => (a[1].at < b[1].at ? 1 : -1)).slice(0, 30);
+    body.append(el("h3", "", "振り返りメモ"));
+    if (!memos.length) body.append(el("p", "note", "間違えたときのメモ欄に書くと、ここで見返せます。"));
+    else {
+      const ul = el("ul", "wlist memo-list");
+      memos.forEach(([id, n]) => {
+        const q = BY_ID.get(id), li = el("li");
+        if (n.r) li.append(el("span", "rs", RMAP[n.r].t));
+        li.append(n.t);
+        li.append(el("small", "", n.at + " ・ " + yearLabel(q) + " 問" + q.no + " ・ " + shortQ(q)));
+        ul.append(li);
+      });
+      body.append(ul);
+    }
+  };
+
+  // ===================================================================
+  // 14. 操作
   // ===================================================================
   document.querySelectorAll(".mode").forEach((b) => (b.onclick = () => start(b.dataset.m)));
   document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.n = +b.dataset.n; save(); renderTitle(); }));
   $("#opts").addEventListener("click", (e) => { const b = e.target.closest(".op"); if (b) answer(+b.dataset.i); });
-  $("#again").onclick = () => start(st.m);
+  $("#again").onclick = () => start(st.m, st.given);
   $("#home").onclick = () => show("#title");
   $("#quit").onclick = () => end();
+  $("#anaOpen").onclick = () => { show("#analysis"); renderAnalysis(); };
+  $("#anaBack").onclick = () => show("#title");
   $("#bgmBtn").onclick = () => { S.bgm = !S.bgm; save(); renderTitle(); };
   addEventListener("keydown", (e) => {
     if ($("#play").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;   // メモを書いている間はキー操作で答えない
     if (st.wait && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); return; }
     if (/^[0-9]$/.test(e.key)) answer(e.key === "0" ? 9 : +e.key - 1);   // 1〜9、0は10番目(科目Bの10択用)
   });
