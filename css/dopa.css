@@ -205,3 +205,42 @@ body.fever #fv { display: block; animation: fl .5s steps(2) infinite; }
 .sync-form button, .sync-row button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); font-weight: 700; }
 .sync-form button[type=submit] { background: var(--cy); color: #0d0a1f; border-color: var(--cy); }
 .ana-open { white-space: nowrap; gap: 12px; } .ana-open span { white-space: normal; text-align: right; }
+
+/* ===== 科目B:タップできるプログラムとトレース表(js/trace.js) ===== */
+:root { --c1: #22e6ff; --c2: #ff2e88; --c3: #ffd23f; --c4: #3dffa2; }
+.tracebox { margin-top: 12px; }
+.tlabel { color: var(--sub); font-size: 13px; margin: 10px 0 4px; }
+.tcode { background: #0a0818; border: 2px solid #2d2560; border-radius: 12px; padding: 8px 0; font: 14px/1.7 ui-monospace, Menlo, Consolas, monospace; color: #d8ffe8; overflow-x: auto; }
+.code-line { display: grid; grid-template-columns: 3em minmax(0, 1fr); align-items: baseline; position: relative; }
+.code-line .line-body { white-space: pre; padding-right: 12px; }
+.line-no { all: unset; cursor: pointer; position: relative; white-space: nowrap; text-align: right; padding-right: 10px; color: #6f66a8; font-size: 12px; }
+.line-no:focus-visible { outline: 2px solid var(--cy); }
+.code-line.current { background: #ffd23f22; }
+.code-line.current .line-no { color: var(--gold); font-weight: 700; }
+.code-line.current .line-no::before { content: "▶"; position: absolute; left: 2px; }
+.tcode .kw { color: #b39cff; font-weight: 700; }
+.tcode .comment { color: #7f78b0; }
+.tcode .str { color: var(--ok); }
+.var { all: unset; cursor: pointer; border-radius: 4px; padding: 0 1px; border-bottom: 1px dotted #8a82c0; }
+.var:hover { background: #22e6ff22; }
+.var:focus-visible { outline: 2px solid var(--cy); }
+.var.picked { background: color-mix(in srgb, var(--pair) 22%, transparent); border-bottom: 2px solid var(--pair); color: var(--pair); font-weight: 700; }
+.ttable { background: var(--panel2); border-radius: 12px; padding: 10px; }
+.ttable .table-wrap { overflow-x: auto; }
+.trace-empty { margin: 0; color: var(--sub); font-size: 14px; }
+.trace-table { border-collapse: collapse; font-size: 14px; }
+.trace-table th, .trace-table td { border: 1px solid var(--line); padding: 4px 6px; }
+.trace-table th { border-bottom: 3px solid var(--pair, var(--line)); white-space: nowrap; background: var(--panel); }
+.trace-var { color: var(--pair); font-family: ui-monospace, Consolas, monospace; }
+.trace-del { all: unset; cursor: pointer; margin-left: 6px; color: var(--sub); }
+.trace-step { color: var(--sub); text-align: center; }
+.trace-table input { font: 16px ui-monospace, Consolas, monospace; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: #0a0818; color: var(--ink); }
+.trace-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.trace-actions button { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); font-weight: 700; }
+.trace-actions .trace-add { border-color: var(--cy); color: var(--cy); }
+.trace-actions button:disabled { opacity: .4; }
+.tgauge { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; color: var(--sub); margin-bottom: 6px; }
+.tgauge i { height: 10px; border-radius: 6px; background: #120e2a; overflow: hidden; }
+.tgauge b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cy), var(--ok)); transition: width .3s; }
+.tgauge em { font-style: normal; font-weight: 700; }
+.tgauge.ready em { color: var(--ok); animation: fl .5s steps(2) infinite; }

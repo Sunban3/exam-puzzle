@@ -249,7 +249,7 @@
   // ===================================================================
   // 9. 開始
   // ===================================================================
-  const BOSS_HP = 3;
+  const BOSS_HP = 5;   // 普通の正解は1ダメージ、トレース表を2行以上書いてから正解すると2ダメージ
   const BOSSES = ["バグキング", "デッドロック大帝", "メモリリーク将軍", "無限ループ魔王", "ヌルポ伯爵"];
   // m … "normal" / "survival" / "boss" / "drill"(自己分析の苦手問題で特訓)。drill のときは list に問題を渡す
   const start = (m, given) => {
@@ -274,6 +274,7 @@
     if (boss) { popup("BOSS BATTLE", "#ff2e88"); tone(80, 0, 0.6, "sawtooth", 0.12); }
     else if (!given && (m === "survival" || S.n === "r")) { popup("今回は" + list.length + "問!", "#22e6ff"); sFan(); }
   };
+  const TRACE_READY = 2;   // トレース表がこの行数以上なら「解析OK」
   const stage = () => Math.min(5, Math.floor((st.ok || 0) / 2));   // 演出の段階は「正解数」で決まる → ミスしても下がらない
   const cls = () => "s" + stage() + (st.combo >= 5 ? " fever" : "") + (st.m === "boss" ? " bossbg" : "");
 
@@ -303,7 +304,17 @@
       w.append(tb); body.append(w);
     }
     for (const im of q.images || []) { const i = el("img", "qimg"); i.src = im.src; i.alt = im.alt || ""; if (im.w) i.style.width = im.w + "px"; body.append(i); }
-    if (q.code) body.append(el("pre", "code", q.code));
+    st.traceRows = 0;
+    if (q.code && window.App && window.App.createTrace) {
+      // 科目Bのプログラムは、前のアプリの js/trace.js で「触れる」形にする
+      // (変数をタップ → トレース表の列に入る、行番号をタップ → 「いまここ」の印)
+      const box = el("div", "tracebox"), codeEl = el("div", "tcode"), tableEl = el("div", "ttable");
+      const gauge = el("div", "tgauge"); gauge.innerHTML = "<span>解析ゲージ</span><i><b></b></i><em>0行</em>";
+      box.append(el("div", "tlabel", "プログラム ・ 変数をタップするとトレース表に入る ・ 行番号で「いまここ」"), codeEl,
+        el("div", "tlabel", "トレース表"), gauge, tableEl);
+      body.append(box);
+      window.App.createTrace({ codeEl, tableEl }).reset(q.code);
+    } else if (q.code) body.append(el("pre", "code", q.code));
 
     // 選択肢はシャッフルせず、問題冊子と同じ順で 1〜n の番号をつける(過去問の解説の番号とそろえるため)
     const box = $("#opts"); box.innerHTML = "";
@@ -338,9 +349,11 @@
       const s = stage(); B.className = cls();
       sOk(st.combo); burst(30 + s * 30, x, y); if (s >= 2) shake();
       if (boss) {
-        st.bhp--; sHit();
+        const analyzed = st.traceRows >= TRACE_READY;
+        st.bhp -= analyzed ? 2 : 1; sHit();
+        if (analyzed) { st.dopa += 200000; popup("解析済み! 2ダメージ", "#3dffa2"); setTimeout(sHit, 120); }
         const b = $("#bsvg"); b.classList.remove("hit"); void b.getBoundingClientRect(); b.classList.add("hit");
-        const d = $("#dmg"); d.textContent = (st.combo >= 2 ? "CRITICAL " : "") + "HIT!"; d.classList.remove("go"); void d.offsetWidth; d.classList.add("go");
+        const d = $("#dmg"); d.textContent = analyzed ? "−2 解析HIT!" : (st.combo >= 2 ? "CRITICAL " : "") + "HIT!"; d.classList.remove("go"); void d.offsetWidth; d.classList.add("go");
         const br = b.getBoundingClientRect(); burst(60, br.left + 55, br.top + 55);
         questEv("boss");
       }
@@ -599,6 +612,24 @@
   document.querySelectorAll(".mode").forEach((b) => (b.onclick = () => start(b.dataset.m)));
   document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.n = b.dataset.n === "r" ? "r" : +b.dataset.n; save(); renderTitle(); }));
   $("#opts").addEventListener("click", (e) => { const b = e.target.closest(".op"); if (b) answer(+b.dataset.i); });
+  // トレース表の行が増えたら、解析ゲージをためる(trace.js は書き換えずに、クリックを外から見張る)
+  $("#qbody").addEventListener("click", (e) => {
+    if (!e.target.closest(".trace-add, .trace-undo, .var, .trace-del")) return;
+    setTimeout(() => {   // trace.js が表を描き直したあとに数える
+      const rows = document.querySelectorAll("#qbody .trace-table tbody tr").length;
+      const up = rows > st.traceRows;
+      st.traceRows = rows;
+      const g = $("#qbody .tgauge"); if (!g) return;
+      g.querySelector("b").style.width = Math.min(100, (rows / TRACE_READY) * 100) + "%";
+      g.querySelector("em").textContent = rows >= TRACE_READY ? "解析OK!" : rows + "行";
+      g.classList.toggle("ready", rows >= TRACE_READY);
+      if (up && e.target.closest(".trace-add")) {
+        tone(660 + rows * 60, 0, 0.1, "triangle", 0.07);
+        const r = e.target.getBoundingClientRect(); burst(rows >= TRACE_READY ? 40 : 12, r.left + r.width / 2, r.top);
+        if (rows === TRACE_READY) toast("解析OK! この問題を正解すると2ダメージ");
+      }
+    }, 0);
+  });
   $("#again").onclick = () => start(st.m, st.given);
   $("#home").onclick = () => show("#title");
   $("#quit").onclick = () => end();
