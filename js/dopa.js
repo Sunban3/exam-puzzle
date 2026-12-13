@@ -835,7 +835,7 @@
   // 画面全体(ページの高さぶん)を半透明のキャンバスでおおう。問題を透かして見ながら書ける
   // キャンバスがページの上に乗っているので、メモを閉じるまで後ろのボタンは押せない
   // ページと一緒にスクロールするので、書いた線は問題文の位置からずれない
-  const memo = { open: false, pen: false, tool: "pen", draw: false, x: 0, y: 0 };
+  const memo = { open: false, pen: false, tool: "pen", draw: false, x: 0, y: 0, scroll: null, sy: 0 };   // scroll = いまスクロールに使っている指の id
   const mv = $("#memo"), mc = $("#mcv"), mx = mc.getContext("2d");
   const DPR = Math.min(2, devicePixelRatio || 1);   // 高解像度の画面でも重くなりすぎないよう2倍まで
   const sizeMemo = () => {
@@ -859,16 +859,26 @@
   const clearMemo = () => mx.clearRect(0, 0, mc.width, mc.height);
   const setTool = (t) => { memo.tool = t; document.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === t))); };
 
+  // ペンを1回でも使ったら、指はスクロール用にする(書いている手のひらが当たっても線にならない)
+  // 前は touch-action を "pan-x pan-y" に変えてブラウザにスクロールさせていたが、iPad では Apple Pencil にも効いてしまい、
+  // 書こうとすると画面が上下に動いた。なので touch-action はずっと none のまま、指のスクロールは自分で動かす
+  const capture = (id) => { try { mc.setPointerCapture(id); } catch (_) { /* もう離れた指などはつかめなくても書ける */ } };
   mc.addEventListener("pointerdown", (e) => {
-    // ペンを1回でも使ったら、指はスクロール用にする(書いている手のひらが当たっても線にならない)
-    if (e.pointerType === "pen" && !memo.pen) { memo.pen = true; mc.style.touchAction = "pan-x pan-y"; }
-    if (e.pointerType === "touch" && memo.pen) return;
+    if (e.pointerType === "pen") memo.pen = true;
+    if (e.pointerType === "touch" && memo.pen) { memo.scroll = e.pointerId; memo.sy = e.clientY; capture(e.pointerId); return; }
     memo.draw = true; memo.x = e.offsetX; memo.y = e.offsetY;
-    mc.setPointerCapture(e.pointerId);
+    capture(e.pointerId);
     line(e.offsetX + 0.01, e.offsetY);   // 点だけ打ったときも見えるように
   });
-  mc.addEventListener("pointermove", (e) => { if (memo.draw) line(e.offsetX, e.offsetY); });
-  const stop = () => (memo.draw = false);
+  mc.addEventListener("pointermove", (e) => {
+    if (e.pointerId === memo.scroll) { scrollBy(0, memo.sy - e.clientY); memo.sy = e.clientY; return; }   // 指で動かした分だけページを動かす
+    if (memo.draw) line(e.offsetX, e.offsetY);
+  });
+  // 念のため:Apple Pencil の触れ方(touchType "stylus")では、ブラウザのスクロールを止める
+  const noPenScroll = (e) => { if ([...e.touches].some((t) => t.touchType === "stylus")) e.preventDefault(); };
+  mc.addEventListener("touchstart", noPenScroll, { passive: false });
+  mc.addEventListener("touchmove", noPenScroll, { passive: false });
+  const stop = (e) => { memo.draw = false; if (e && e.pointerId === memo.scroll) memo.scroll = null; };
   mc.addEventListener("pointerup", stop); mc.addEventListener("pointercancel", stop);
   const line = (x, y) => {
     const er = memo.tool === "eraser";
