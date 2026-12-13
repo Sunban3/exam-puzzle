@@ -425,7 +425,7 @@
       if (q.choiceImages && q.choiceImages[i]) { const im = el("img"); im.src = q.choiceImages[i].src || q.choiceImages[i]; im.alt = c; t.append(im); } else t.textContent = c;
       b.append(t); box.append(b);
     });
-    $("#ex").hidden = true; st.wait = false; hud();
+    $("#ex").hidden = true; $("#ex").innerHTML = ""; st.wait = false; hud();   // 中身も消す(前の問題のなぞり欄が残ると、キー操作がそっちに取られる)
     // ルール「制限時間」:科目Aは1問30秒、科目Bは3分。0になったら時間切れ(不正解)
     $("#timer").hidden = st.rule !== "time";
     if (st.rule === "time") {
@@ -1045,7 +1045,7 @@
     if ($("#play").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     if (memo.open) { if (e.key === "m" || e.key === "M" || e.key === "Escape") closeMemo(); return; }   // メモ中は答えない
     // なぞっている途中で入力欄からフォーカスが外れていたら、キーは全部なぞりの欄へ戻す(M=メモ や Enter=次へ にしない)
-    const ghost = $("#ex .trace:not(.done) .tghost");
+    const ghost = !$("#ex").hidden && st.cur && st.cur.typing && $("#ex .trace:not(.done) .tghost");   // いま表示中のなぞり欄だけ
     if (ghost && !/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) { ghost.focus({ preventScroll: true }); return; }
     if ((e.key === "m" || e.key === "M") && !/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) { openMemo(); return; }
     if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;   // メモを書いている間はキー操作で答えない
