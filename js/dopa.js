@@ -297,7 +297,9 @@
     initQuest();
     renderSlot();
     $("#streak").textContent = streak() + "日";
-    $("#seen").textContent = QA.filter((q) => S.rec[q.id]).length + " / " + QA.length;
+    // 解いた問題:科目Aと科目Bを2行で(1回でも答えた問題の数)
+    const seenOf = (src) => src.filter((q) => S.rec[q.id]).length;
+    $("#seen").innerHTML = "<span>A</span> " + seenOf(QA) + "<i>/" + QA.length + "</i><br><span>B</span> " + seenOf(QB) + "<i>/" + QB.length + "</i>";
     $("#best").textContent = S.best ? fmt(S.best) : "0";
     const due = QA.filter((q) => S.rec[q.id] && S.rec[q.id].due <= today()).length;
     $("#normal-desc").textContent = "科目A " + QA.length + "問。ミスしてもドパは減らない。" + (due ? "復習の時期の問題が" + due + "問あります。" : "復習の時期が来た問題とサビた分野から優先して出る。");
@@ -954,8 +956,13 @@
   const BY_ID = new Map(ALL.map((q) => [q.id, q]));
   const shortQ = (q) => { const t = q.title || q.stem.split("\n")[0]; return t.length > 50 ? t.slice(0, 50) + "…" : t; };
 
+  // 自己分析はタブで切り替える。最後に見たタブはこの端末に覚えておく(同期はしない)
+  const ANA_TABS = [["field", "分野・解いた数"], ["weak", "苦手"], ["flag", "🔖 あとで"], ["memo", "理由・メモ"]];
+  let anaTab = "field";
+  try { anaTab = localStorage.getItem("dopa-fe:anaTab") || "field"; } catch (e) { /* 使えなければ最初のタブ */ }
   const renderAnalysis = () => {
-    const body = $("#anaBody"); body.innerHTML = "";
+    const root = $("#anaBody"); root.innerHTML = "";
+    let body = root;   // いま書き込む場所。下でタブの中身(P.field など)に切りかえていく
     const done = ALL.filter((q) => S.rec[q.id]);
     if (!done.length) { body.append(el("p", "note", "まだ記録がありません。ノーマルかボス戦を1回遊ぶと、ここに分析が出ます。")); return; }
 
@@ -966,25 +973,55 @@
     [["解答数", c + w], ["正解率", pct(c, c + w) + "%"], ["解いた問題", done.length + " / " + ALL.length], ["復習待ち", due + "問"]].forEach(([k, v]) => {
       const d = el("div"); d.append(el("small", "", k), el("b", "", String(v))); sum.append(d);
     });
-    body.append(sum);
+    root.append(sum);
 
-    // --- 分野ごと(苦手な順) ---
-    body.append(el("h3", "", "分野ごとの正解率"));
-    body.append(el("p", "note", MIN + "回以上解いた分野だけ、得意(80%以上)・苦手(60%未満)を判定します"));
-    const per = new Map();
-    done.forEach((q) => { const f = (q.tag || "").startsWith("科目B") ? "科目B" : field(q); const a = per.get(f) || { f, c: 0, n: 0 }; a.c += S.rec[q.id].c; a.n += S.rec[q.id].c + S.rec[q.id].w; per.set(f, a); });
-    const rows = [...per.values()].sort((a, b) => a.c / a.n - b.c / b.n);
-    const bars = el("div", "bars");
-    rows.forEach((r) => {
-      const rate = r.c / r.n, judged = r.n >= MIN;
-      const kind = judged && rate >= STRONG ? "strong" : judged && rate < WEAK ? "weak" : "";
-      const b = el("div", "bar " + kind), lb = el("div", "lb", r.f);
-      if (kind) lb.append(el("span", "tag " + (kind === "weak" ? "w" : "s"), kind === "weak" ? "苦手" : "得意"));
-      const tr = el("div", "tr"), i = el("i"); i.style.width = pct(r.c, r.n) + "%"; tr.append(i);
-      b.append(lb, tr, el("div", "v", pct(r.c, r.n) + "% (" + r.n + ")"));
-      bars.append(b);
+    // --- タブ ---
+    const nWeak = done.filter((q) => S.rec[q.id].w > 0).length, nFlag = ALL.filter(flagged).length;
+    const tabs = el("div", "anatabs"), P = {};
+    ANA_TABS.forEach(([k, t]) => {
+      const b = el("button", "", t + (k === "weak" && nWeak ? " " + nWeak : k === "flag" && nFlag ? " " + nFlag : ""));
+      b.setAttribute("aria-pressed", String(k === anaTab));
+      b.onclick = () => { anaTab = k; try { localStorage.setItem("dopa-fe:anaTab", k); } catch (e) { /* 覚えられなくてもOK */ } renderAnalysis(); };
+      tabs.append(b);
+      P[k] = el("div", "anapane"); P[k].hidden = k !== anaTab;
     });
-    body.append(bars);
+    root.append(tabs, ...Object.values(P));
+
+    // --- 分野ごと:解いた数と正解率 ---
+    // 科目Aは全分野(まだ解いていない分野も)、科目Bは「アルゴリズム」「情報セキュリティ」に分けて出す
+    body = P.field;
+    const groupOf = (q) => (isB(q) ? "科目B " + field(q) : field(q));
+    const per = new Map();
+    ALL.forEach((q) => {
+      const g = groupOf(q), a = per.get(g) || { f: g, label: field(q), b: isB(q), c: 0, n: 0, seen: 0, total: 0 };
+      a.total++;
+      const r = S.rec[q.id];
+      if (r) { a.seen++; a.c += r.c; a.n += r.c + r.w; }
+      per.set(g, a);
+    });
+    const listOf = (b) => [...per.values()].filter((r) => r.b === b)
+      .sort((x, y) => (!x.n - !y.n) || (x.n && y.n ? x.c / x.n - y.c / y.n : 0));   // 解いた分野は苦手な順、まだの分野は最後
+    const fieldBars = (rows) => {
+      const bars = el("div", "bars");
+      rows.forEach((r) => {
+        const rate = r.n ? r.c / r.n : 0, judged = r.n >= MIN;
+        const kind = judged && rate >= STRONG ? "strong" : judged && rate < WEAK ? "weak" : "";
+        const b = el("div", "bar fbar " + kind), lb = el("div", "lb", r.label);   // 見出しで科目A/Bがわかるので、名前は分野だけ
+        if (kind) lb.append(el("span", "tag " + (kind === "weak" ? "w" : "s"), kind === "weak" ? "苦手" : "得意"));
+        const tr = el("div", "tr"), i = el("i"); i.style.width = pct(r.c, r.n) + "%"; tr.append(i);
+        const sv = el("div", "sv" + (r.seen === r.total ? " full" : ""), r.seen + " / " + r.total + "問");
+        b.append(lb, tr, el("div", "v", r.n ? pct(r.c, r.n) + "%" : "未挑戦"), sv);
+        bars.append(b);
+      });
+      return bars;
+    };
+    const head = (t) => { const h = el("div", "fhead"); h.append(el("h3", "", t), el("span", "", "正解率 ・ 解いた問題")); return h; };
+    const sumOf = (b) => { const r = listOf(b); return r.reduce((a, x) => a + x.seen, 0) + " / " + r.reduce((a, x) => a + x.total, 0) + "問"; };
+    body.append(el("p", "note", "「解いた」は1回でも答えた問題の数(何回解いても1問)。" + MIN + "回以上答えた分野だけ、得意(80%以上)・苦手(60%未満)を判定します"));
+    body.append(head("科目A(" + sumOf(false) + ")"), fieldBars(listOf(false)));
+    body.append(head("科目B(" + sumOf(true) + ")"), fieldBars(listOf(true)));
+
+    body = P.memo;
 
     // --- 間違えた理由 ---
     const notes = Object.entries(S.notes).filter(([id, n]) => BY_ID.has(id) && n.r);
@@ -1002,6 +1039,7 @@
     }
 
     // --- 苦手な問題トップ10(正解率が低い順、同じなら間違えた回数が多い順) ---
+    body = P.weak;
     const weakQ = done.filter((q) => S.rec[q.id].w > 0)
       .sort((a, b) => { const ra = S.rec[a.id], rb2 = S.rec[b.id]; return ra.c / (ra.c + ra.w) - rb2.c / (rb2.c + rb2.w) || rb2.w - ra.w; })
       .slice(0, 10);
@@ -1023,6 +1061,7 @@
     }
 
     // --- あとで調べる(新しく印をつけた順) ---
+    body = P.flag;
     const fl = ALL.filter(flagged).sort((a, b) => (S.flags[a.id].at < S.flags[b.id].at ? 1 : -1));
     body.append(el("h3", "", "🔖 あとで調べる(" + fl.length + "問)"));
     if (!fl.length) body.append(el("p", "note", "プレイ中に「🔖 あとで調べる」(Bキー)を押すと、ここにたまります。"));
@@ -1042,6 +1081,7 @@
     }
 
     // --- 振り返りメモ(新しい順) ---
+    body = P.memo;
     const memos = Object.entries(S.notes).filter(([id, n]) => BY_ID.has(id) && n.t && n.t.trim()).sort((a, b) => (a[1].at < b[1].at ? 1 : -1)).slice(0, 30);
     body.append(el("h3", "", "振り返りメモ"));
     if (!memos.length) body.append(el("p", "note", "間違えたときのメモ欄に書くと、ここで見返せます。"));

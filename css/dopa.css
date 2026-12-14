@@ -171,6 +171,20 @@ body.fever #fv { display: block; animation: fl .5s steps(2) infinite; }
 .bar.weak .tr i { background: var(--ng); } .bar.strong .tr i { background: var(--ok); }
 .bar .v { text-align: right; color: var(--sub); white-space: nowrap; }
 .bar .lb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 自己分析のタブ */
+.anatabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 4px; }
+.anatabs button { flex: 1 1 auto; min-height: 42px; padding: 0 12px; border-radius: 999px; border: 2px solid var(--line); background: var(--panel2); color: var(--sub); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.anatabs button[aria-pressed="true"] { border-color: var(--cy); color: var(--ink); background: #10203a; }
+.anapane { padding-top: 4px; }
+/* 分野・解いた数 */
+.bar.fbar { grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 3.6em 5.4em; }
+.bar .sv { text-align: right; white-space: nowrap; font-size: 13px; color: var(--sub); }
+.bar .sv.full { color: var(--ok); }
+.fhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.fhead span { color: var(--sub); font-size: 12px; }
+#seen { font-size: 17px; line-height: 1.35; }
+#seen span { font-family: "Zen Kaku Gothic New", sans-serif; font-size: 12px; color: var(--sub); }
+#seen i { font-style: normal; font-size: 12px; color: var(--sub); }
 .tag { display: inline-block; font-size: 11px; border-radius: 6px; padding: 0 6px; margin-left: 4px; vertical-align: 1px; }
 .tag.w { background: #4a1520; color: #ffb0b0; } .tag.s { background: #0f3d2c; color: #a0ffd0; }
 .advice { background: #120e2a; border-left: 4px solid var(--gold); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
