@@ -175,6 +175,56 @@
     toast(on ? "🔖 あとで調べるに入れました(自己分析で見られます)" : "印を外しました");
     tone(on ? 1200 : 600, 0, 0.08, "triangle", 0.07);
   };
+  // ===== 問題をコピー(AIに貼って聞くため) =====
+  // 選択肢は画面のシャッフル後の並びではなく、問題冊子の順(1〜)に並べ直す。AIとの会話で番号がずれないように
+  // 答える前は問題と選択肢だけ。答えたあとは「正解・自分の答え・解説」も足す
+  const copyText = (q) => {
+    const L = [], term = q.kind === "term", B = isB(q);
+    L.push(term ? "基本情報技術者試験の用語「" + T.frontTerm(q.card.term) + "」(" + field(q) + ")"
+      : "基本情報技術者試験 " + yearLabel(q) + (B || /科目/.test(yearLabel(q)) ? "" : " 科目A") + " 問" + q.no + "(" + (q.tag || "") + ")");
+    L.push("", "【問題】");
+    if (q.title) L.push(q.title);
+    L.push(q.stem);
+    if (q.figure) L.push("", q.figure);
+    for (const t of q.tables || []) {   // 表は「 | 」区切りの文字にする
+      L.push("");
+      if (t.caption) L.push(t.caption);
+      if (t.head) L.push(t.head.join(" | "));
+      (t.rows || []).forEach((r) => L.push(r.join(" | ")));
+    }
+    for (const im of q.images || []) L.push("(図あり" + (im.alt ? ":" + im.alt : "") + ")");   // 画像はコピーできないので印だけ
+    if (q.code) L.push("", "【プログラム】", q.code);
+    if (q.typing) L.push("", "【答え方】この用語の意味を自分の言葉で説明する");
+    else {
+      L.push("", "【選択肢】");
+      q.choices.forEach((c, i) => L.push((i + 1) + ". " + (q.choiceImages && q.choiceImages[i] ? "(図)" + (c || "") : c)));
+    }
+    const done = st.cur === q && st.lock;   // 答えたあと
+    if (done) {
+      L.push("");
+      if (q.typing) {
+        L.push("【正しい意味】" + q.card.meanings.join(" ／ "));
+        if (st.typed) L.push("【自分の答え】" + (st.typed.giveUp ? "(わからない)" : st.typed.text));
+      } else {
+        L.push("【正解】" + (q.answer + 1) + ". " + q.choices[q.answer]);
+        if (st.pick != null) L.push("【自分の答え】" + (st.pick < 0 ? "(時間切れ)" : (st.pick + 1) + ". " + q.choices[st.pick]));
+      }
+      const why = EX[q.id] || q.point;
+      if (why) L.push("", "【アプリの解説】", why);
+    }
+    return L.join("\n");
+  };
+  const copyQ = async () => {
+    const q = st.cur; if (!q || $("#play").hidden) return;
+    const text = copyText(q);
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {   // 古いブラウザや file:// で clipboard が使えないときの予備
+      const ta = el("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { document.execCommand("copy"); } catch (_) { /* だめなら何もしない */ } ta.remove();
+    }
+    toast(st.lock ? "📋 問題・正解・解説をコピーしました。AIに貼って聞いてみよう" : "📋 問題と選択肢をコピーしました(答えは入っていません)");
+    tone(1000, 0, 0.06, "triangle", 0.06);
+  };
   const stopTimer = () => { clearInterval(st.timerId); st.timerId = null; };
   const shake = () => { const w = $("#wrap"); w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake"); };
 
@@ -573,7 +623,7 @@
   const answer = (i) => {
     const q = st.cur;
     if (st.lock || !q || i >= q.choices.length) return;   // i が -1 のときは時間切れ、-2 は打ち込みで不正解
-    st.lock = true; stopTimer();
+    st.lock = true; stopTimer(); st.pick = i >= 0 ? i : i === -1 ? -1 : null;   // コピー用に「自分の答え」を覚えておく(冊子の番号)
     const btnOf = (k) => $("#opts").querySelector('[data-i="' + k + '"]');   // 冊子の番号からボタンを探す
     const boss = st.m === "boss", ok = i === q.answer;
     tagOrig(q);
@@ -1037,6 +1087,7 @@
   $("#quit").onclick = () => end();
   $("#spin").onclick = spin;
   $("#flag").onclick = toggleFlag;
+  $("#copyQ").onclick = copyQ;
   $("#ticket").onclick = playTicket;
   $("#anaOpen").onclick = () => { show("#analysis"); renderAnalysis(); };
   $("#anaBack").onclick = () => show("#title");
@@ -1051,7 +1102,8 @@
     if (ghost && !/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) { ghost.focus({ preventScroll: true }); return; }
     if ((e.key === "m" || e.key === "M") && !/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) { openMemo(); return; }
     if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;   // メモを書いている間はキー操作で答えない
-    if (e.key === "b" || e.key === "B") { toggleFlag(); return; }   // B = ブックマーク(あとで調べる)
+    if (e.key === "b" || e.key === "B") { toggleFlag(); return; }
+    if (e.key === "c" || e.key === "C") { copyQ(); return; }   // C = 問題をコピー   // B = ブックマーク(あとで調べる)
     if (st.wait && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); return; }
     if (/^[0-9]$/.test(e.key)) {   // 1〜9、0は10番目(科目Bの10択用)。押した番号は「表示の位置」なので冊子の番号に直す
       const pos = e.key === "0" ? 9 : +e.key - 1;
