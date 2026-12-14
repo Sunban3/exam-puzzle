@@ -2,6 +2,7 @@
 //  ・変数をタップすると、トレース表の列に集まり、同じ変数が同じ色に光る
 //  ・行番号をタップすると「いまここ」の印をつけられる
 //  ・トレース表は行を足すと前の行の値を引き継ぐ
+//  ・if / elseif / while をタップすると、その条件が列になり、マスをタップして「真 → 偽 → 空」を切り替えられる
 (() => {
   "use strict";
 
@@ -14,12 +15,30 @@
     "true", "false", "null", "of", "in", "is", "empty",
   ]);
   const colorOf = (n) => `var(--c${(n % 4) + 1})`;
+  const COND_KW = new Set(["if", "elseif", "while"]);   // 条件の列にできるキーワード
+  const TF = ["", "真", "偽"];                          // 条件のマスはタップでこの順に回る
+
+  // その行の if / elseif / while の条件式を取り出す。「while (data[i] ＜ pivot)」→「data[i] ＜ pivot」
+  // キーワードのあとの最初の「(」から、対応する「)」までを数えて切り出す(中のカッコも数える)
+  function condOf(line) {
+    const m = line.match(/\b(if|elseif|while)\b/);
+    if (!m) return null;
+    const open = line.indexOf("(", m.index);
+    if (open < 0) return null;
+    let depth = 0;
+    for (let i = open; i < line.length; i++) {
+      if (line[i] === "(") depth++;
+      else if (line[i] === ")" && --depth === 0) return line.slice(open + 1, i).trim();
+    }
+    return line.slice(open + 1).trim();
+  }
   const MIN_CHARS = 4;  // 入力欄のいちばん狭い幅(文字数)
   const MAX_CHARS = 20; // いちばん広い幅。これより長い値は、欄の中で横にスクロールする
 
   function createTrace({ codeEl, tableEl }) {
     const state = {
-      vars: [],        // 集めた変数名(列の順)
+      vars: [],        // 列の順。変数はその名前、条件は "?3"(3行目の条件)のように ? で始まる
+      conds: {},       // 条件の列の見出し { "?3": "i ≦ n" }
       rows: [],        // 各行の値 [{ 変数名: 値 }]
       currentLine: null,
     };
@@ -42,9 +61,11 @@
           no.addEventListener("click", () => markLine(n));
 
           const body = make("span", "line-body");
+          const cond = condOf(line), condKey = "?" + (n + 1);
+          if (cond) state.conds[condKey] = cond;
           splitLine(line).forEach((part) => {
             if (part.plain) body.append(make("span", part.plain, part.text));
-            else appendCode(body, part.text);
+            else appendCode(body, part.text, cond ? condKey : null);
           });
 
           row.append(no, body);
@@ -71,14 +92,22 @@
     }
 
     // プログラム部分の英字の名前(識別子)をボタンにする
-    function appendCode(body, text) {
+    function appendCode(body, text, condKey) {
       let last = 0;
       for (const m of text.matchAll(IDENT)) {
         const name = m[0];
         const before = text.slice(last, m.index);
         if (before) body.append(document.createTextNode(before));
         const isCall = text[m.index + name.length] === "("; // 関数の呼び出しは対象外
-        if (KEYWORDS.has(name) || isCall) {
+        if (condKey && COND_KW.has(name)) {
+          // if / elseif / while はボタンにして、押すとその行の条件が列になる
+          const c = make("button", "kw cond", name);
+          c.type = "button";
+          c.dataset.var = condKey;
+          c.title = "条件「" + state.conds[condKey] + "」をトレース表に入れる";
+          c.addEventListener("click", () => toggleVar(condKey));
+          body.append(c);
+        } else if (KEYWORDS.has(name) || isCall) {
           body.append(make("span", "kw", name));
         } else {
           const v = make("button", "var", name);
@@ -101,7 +130,7 @@
 
     // 集めた変数に色をつける(プログラム中の同じ名前を全部)
     function paintVars() {
-      codeEl.querySelectorAll(".var").forEach((v) => {
+      codeEl.querySelectorAll(".var, .cond").forEach((v) => {
         const i = state.vars.indexOf(v.dataset.var);
         v.classList.toggle("picked", i >= 0);
         if (i >= 0) v.style.setProperty("--pair", colorOf(i));
@@ -121,7 +150,7 @@
     // ===== トレース表 =====
     function renderTable() {
       if (state.vars.length === 0) {
-        tableEl.replaceChildren(make("p", "trace-empty", "プログラムの変数をタップすると、ここに集まるよ"));
+        tableEl.replaceChildren(make("p", "trace-empty", "プログラムの変数をタップすると、ここに集まるよ。if・while をタップすると条件(真/偽)の列になるよ"));
         return;
       }
 
@@ -133,9 +162,12 @@
         th.style.setProperty("--pair", colorOf(i));
         const del = make("button", "trace-del", "×");
         del.type = "button";
-        del.setAttribute("aria-label", `${name}を表から外す`);
+        const isCond = name.startsWith("?"), label = isCond ? state.conds[name] : name;
+        del.setAttribute("aria-label", `${label}を表から外す`);
         del.addEventListener("click", () => toggleVar(name));
-        th.append(make("span", "trace-var", name), del);
+        const span = make("span", "trace-var" + (isCond ? " trace-cond" : ""), isCond && label.length > 18 ? label.slice(0, 18) + "…" : label);
+        if (isCond) span.title = label;   // 長い条件は省略して、全文はマウスを乗せると見える
+        th.append(span, del);
         head.append(th);
       });
       const thead = make("thead");
@@ -147,6 +179,21 @@
         tr.append(make("td", "trace-step", String(r + 1)));
         state.vars.forEach((name) => {
           const td = make("td");
+          if (name.startsWith("?")) {
+            // 条件のマス:タップで 空 → 真 → 偽 → 空
+            const tf = make("button", "trace-tf", row[name] || "－");
+            tf.type = "button";
+            tf.dataset.tf = row[name] || "";
+            tf.setAttribute("aria-label", `${r + 1}行目の条件「${state.conds[name]}」`);
+            tf.addEventListener("click", () => {
+              row[name] = TF[(TF.indexOf(row[name] || "") + 1) % TF.length];
+              tf.textContent = row[name] || "－";
+              tf.dataset.tf = row[name];
+            });
+            td.append(tf);
+            tr.append(td);
+            return;
+          }
           const input = make("input");
           input.type = "text";
           input.value = row[name] ?? "";
@@ -199,6 +246,7 @@
     function reset(code) {
       state.vars = [];
       state.rows = [];
+      state.conds = {};
       renderCode(code || "");
       renderTable();
     }

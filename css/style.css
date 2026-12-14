@@ -827,6 +827,13 @@ button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
   color: inherit;
 }
 .trace-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+/* 条件の列(if / while をタップ) */
+.code-viewer .kw.cond { all: unset; cursor: pointer; font-weight: bold; color: var(--muted); border-bottom: 2px dotted currentColor; }
+.code-viewer .kw.cond.picked { color: var(--pair); border-bottom: 2px solid var(--pair); }
+.trace-cond { font-size: 0.85em; }
+.trace-tf { min-width: 3em; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-weight: bold; cursor: pointer; }
+.trace-tf[data-tf="真"] { color: #1a8a4a; border-color: #1a8a4a; }
+.trace-tf[data-tf="偽"] { color: #d03040; border-color: #d03040; }
 .code-viewer .comment { color: var(--muted); }
 .code-viewer .str { color: var(--ok); }
 

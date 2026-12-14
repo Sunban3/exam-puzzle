@@ -1106,7 +1106,7 @@
   $("#opts").addEventListener("click", (e) => { const b = e.target.closest(".op"); if (b) answer(+b.dataset.i); });
   // トレース表の行が増えたら、解析ゲージをためる(trace.js は書き換えずに、クリックを外から見張る)
   $("#qbody").addEventListener("click", (e) => {
-    if (!e.target.closest(".trace-add, .trace-undo, .var, .trace-del")) return;
+    if (!e.target.closest(".trace-add, .trace-undo, .var, .cond, .trace-del")) return;
     setTimeout(() => {   // trace.js が表を描き直したあとに数える
       const rows = document.querySelectorAll("#qbody .trace-table tbody tr").length;
       const up = rows > st.traceRows;

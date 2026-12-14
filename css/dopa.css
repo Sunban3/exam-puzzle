@@ -260,6 +260,13 @@ body.fever #fv { display: block; animation: fl .5s steps(2) infinite; }
 .trace-actions button { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); font-weight: 700; }
 .trace-actions .trace-add { border-color: var(--cy); color: var(--cy); }
 .trace-actions button:disabled { opacity: .4; }
+/* 条件の列(if / while) */
+.tcode .kw.cond { all: unset; cursor: pointer; color: #b39cff; font-weight: 700; border-bottom: 2px dotted #b39cff88; }
+.tcode .kw.cond.picked { color: var(--pair); border-bottom: 2px solid var(--pair); background: #ffffff10; border-radius: 4px; }
+.trace-cond { font-size: 13px; }
+.trace-tf { min-width: 3em; min-height: 34px; border-radius: 8px; border: 1px solid var(--line); background: #0a0818; color: var(--sub); font-weight: 700; font-size: 15px; cursor: pointer; }
+.trace-tf[data-tf="真"] { background: #0f3d2c; border-color: var(--ok); color: var(--ok); }
+.trace-tf[data-tf="偽"] { background: #4a1520; border-color: var(--ng); color: #ffb0b0; }
 .tgauge { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; color: var(--sub); margin-bottom: 6px; }
 .tgauge i { height: 10px; border-radius: 6px; background: #120e2a; overflow: hidden; }
 .tgauge b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cy), var(--ok)); transition: width .3s; }
