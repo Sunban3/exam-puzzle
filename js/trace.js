@@ -35,10 +35,13 @@
   const MIN_CHARS = 4;  // 入力欄のいちばん狭い幅(文字数)
   const MAX_CHARS = 20; // いちばん広い幅。これより長い値は、欄の中で横にスクロールする
 
-  function createTrace({ codeEl, tableEl }) {
+  // assist … true なら、プログラムの変数や if / while をタップして列にできる(補助あり)
+  //           false なら、列は自分で名前を打って足す(本番形式)。前のアプリは今までどおり補助あり
+  function createTrace({ codeEl, tableEl, assist = true }) {
     const state = {
       vars: [],        // 列の順。変数はその名前、条件は "?3"(3行目の条件)のように ? で始まる
-      conds: {},       // 条件の列の見出し { "?3": "i ≦ n" }
+      conds: {},       // 条件の列の見出し { "?3": "i ≦ n" }。自分で足した真偽の列は "?c1" のような名前
+      nCustom: 0,      // 自分で足した真偽の列の通し番号
       rows: [],        // 各行の値 [{ 変数名: 値 }]
       currentLine: null,
     };
@@ -93,6 +96,7 @@
 
     // プログラム部分の英字の名前(識別子)をボタンにする
     function appendCode(body, text, condKey) {
+      if (!assist) { body.append(document.createTextNode(text)); return; }   // 補助なし:ただの文字として出す
       let last = 0;
       for (const m of text.matchAll(IDENT)) {
         const name = m[0];
@@ -148,9 +152,40 @@
     }
 
     // ===== トレース表 =====
+    // 列を自分で足す欄。「＋値の列」は値を打つ列、「＋真偽の列」はタップで真/偽を切り替える列
+    function addColumnForm() {
+      const box = make("div", "trace-addcol");
+      const input = make("input");
+      input.type = "text";
+      input.placeholder = "列の名前(例: i, sum, i ≦ n)";
+      input.setAttribute("aria-label", "トレース表に足す列の名前");
+      const addVal = make("button", "trace-addval", "＋値の列");
+      const addTf = make("button", "trace-addtf", "＋真偽の列");
+      addVal.type = addTf.type = "button";
+      const add = (tf) => {
+        const name = input.value.trim();
+        if (!name) { input.focus(); return; }
+        if (tf) {
+          const key = "?c" + ++state.nCustom;   // 真偽の列は ? で始まる名前にして、見出しは conds に入れる
+          state.conds[key] = name;
+          toggleVar(key);
+        } else if (!state.vars.includes(name)) toggleVar(name);
+        const again = tableEl.querySelector(".trace-addcol input");
+        if (again) again.focus();   // 続けて足せるように、入力欄に戻す
+      };
+      addVal.addEventListener("click", () => add(false));
+      addTf.addEventListener("click", () => add(true));
+      // Enter は「＋値の列」。click() にすると、外から見張っている解析ゲージにもクリックとして届く
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addVal.click(); } });
+      box.append(input, addVal, addTf);
+      return box;
+    }
+
     function renderTable() {
       if (state.vars.length === 0) {
-        tableEl.replaceChildren(make("p", "trace-empty", "プログラムの変数をタップすると、ここに集まるよ。if・while をタップすると条件(真/偽)の列になるよ"));
+        tableEl.replaceChildren(addColumnForm(), make("p", "trace-empty", assist
+          ? "列の名前を入れて足すか、プログラムの変数をタップしよう。if・while をタップすると条件(真/偽)の列になるよ"
+          : "追いたい変数や条件の名前を入れて、列を足そう(本番と同じく、何を追うかは自分で決める)"));
         return;
       }
 
@@ -232,7 +267,7 @@
 
       const wrap = make("div", "table-wrap");
       wrap.append(table);
-      tableEl.replaceChildren(wrap, actions);
+      tableEl.replaceChildren(addColumnForm(), wrap, actions);
     }
 
     // 入力欄の幅を、中の文字の長さに合わせる(8ビットの2進数 00000011 なども全部見えるように)
@@ -247,6 +282,7 @@
       state.vars = [];
       state.rows = [];
       state.conds = {};
+      state.nCustom = 0;
       renderCode(code || "");
       renderTable();
     }

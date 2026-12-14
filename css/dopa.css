@@ -260,6 +260,11 @@ body.fever #fv { display: block; animation: fl .5s steps(2) infinite; }
 .trace-actions button { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); font-weight: 700; }
 .trace-actions .trace-add { border-color: var(--cy); color: var(--cy); }
 .trace-actions button:disabled { opacity: .4; }
+/* 列を自分で足す欄 */
+.trace-addcol { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.trace-addcol input { flex: 1 1 12em; min-height: 40px; font: 15px ui-monospace, Consolas, monospace; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #0a0818; color: var(--ink); }
+.trace-addcol button { min-height: 40px; padding: 0 12px; border-radius: 8px; border: 2px solid var(--cy); background: transparent; color: var(--cy); font-weight: 700; }
+.trace-addcol .trace-addtf { border-color: var(--gold); color: var(--gold); }
 /* 条件の列(if / while) */
 .tcode .kw.cond { all: unset; cursor: pointer; color: #b39cff; font-weight: 700; border-bottom: 2px dotted #b39cff88; }
 .tcode .kw.cond.picked { color: var(--pair); border-bottom: 2px solid var(--pair); background: #ffffff10; border-radius: 4px; }

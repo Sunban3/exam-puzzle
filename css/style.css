@@ -827,6 +827,10 @@ button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
   color: inherit;
 }
 .trace-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+/* 列を自分で足す欄 */
+.trace-addcol { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.trace-addcol input { flex: 1 1 12em; font: inherit; font-family: ui-monospace, Consolas, monospace; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: inherit; }
+.trace-addcol button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 /* 条件の列(if / while をタップ) */
 .code-viewer .kw.cond { all: unset; cursor: pointer; font-weight: bold; color: var(--muted); border-bottom: 2px dotted currentColor; }
 .code-viewer .kw.cond.picked { color: var(--pair); border-bottom: 2px solid var(--pair); }

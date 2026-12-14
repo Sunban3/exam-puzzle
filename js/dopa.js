@@ -42,7 +42,7 @@
   const KEY = "dopa-fe:v1";
   // notes … 間違えた問題の振り返り { 問題id: { r:理由, t:メモ, at:日付 } }
   // spins … スロットを回せる回数 / tenjo … 天井までのカウント / rush … ドパラッシュの残り回数 / ticket … 出た役(まだ遊んでいない)
-  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {}, flags: {}, spins: 3, tenjo: 0, rush: 0, ticket: null, spinDay: "", shuf: true, tmode: "" };
+  let S = { rec: {}, fld: {}, quest: null, bgm: false, best: 0, days: [], n: 10, wins: 0, notes: {}, flags: {}, spins: 3, tenjo: 0, rush: 0, ticket: null, spinDay: "", shuf: true, tmode: "", assist: false };   // assist = トレース補助(タップで変数を拾う)。最初は本番形式のOFF
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 保存が使えなくても遊べる */ }
   if (!S.v2) { S.n = "r"; S.v2 = true; }   // 問題数は「ランダム」を最初の設定にする(前に5/10/20を選んでいた人もいったんランダムへ)
   let applying = false;   // クラウドから合わせた記録を書き込んでいる最中(それ自体は「変更」として送り返さない)
@@ -319,6 +319,8 @@
     $("#anaHint").textContent = [nf ? "🔖 " + nf + "問" : "", nw ? "苦手 " + nw + "問" : "", "正解率・間違えた理由"].filter(Boolean).join("・");
     $("#bgmBtn").textContent = "BGM:" + (S.bgm ? "ON" : "OFF");
     $("#shufBtn").textContent = "選択肢シャッフル:" + (S.shuf ? "ON" : "OFF");
+    $("#assistBtn").textContent = "トレース補助:" + (S.assist ? "ON" : "OFF(本番形式)");
+    $("#assistBtn").setAttribute("aria-pressed", String(!!S.assist));
     $("#tmodeBtn").hidden = !canType;   // キーボードのない端末は4択だけ
     $("#tmodeBtn").textContent = "用語の答え方:" + (termTyping() ? "打ち込み" : "4択");
     $("#term-desc").textContent = "用語" + T.cards.length + "語。" + (termTyping() ? "意味を打ち込む(ログイン中はAIが判定、自分の言葉ならボーナス)。" : "4択で意味を選ぶ(はずれは似た用語の意味)。");
@@ -458,10 +460,10 @@
       // (変数をタップ → トレース表の列に入る、行番号をタップ → 「いまここ」の印)
       const box = el("div", "tracebox"), codeEl = el("div", "tcode"), tableEl = el("div", "ttable");
       const gauge = el("div", "tgauge"); gauge.innerHTML = "<span>解析ゲージ</span><i><b></b></i><em>0行</em>";
-      box.append(el("div", "tlabel", "プログラム ・ 変数をタップするとトレース表に入る ・ 行番号で「いまここ」"), codeEl,
+      box.append(el("div", "tlabel", S.assist ? "プログラム ・ 変数や if・while をタップするとトレース表に入る ・ 行番号で「いまここ」" : "プログラム ・ 行番号で「いまここ」 ・ トレース表の列は自分で足す(本番形式)"), codeEl,
         el("div", "tlabel", "トレース表"), gauge, tableEl);
       body.append(box);
-      window.App.createTrace({ codeEl, tableEl }).reset(q.code);
+      window.App.createTrace({ codeEl, tableEl, assist: !!S.assist }).reset(q.code);
     } else if (q.code) body.append(el("pre", "code", q.code));
 
     // 選択肢は毎回シャッフルする(位置で答えを覚えないように)。st.order[表示の位置] = 問題冊子での番号(0始まり)
@@ -1106,7 +1108,7 @@
   $("#opts").addEventListener("click", (e) => { const b = e.target.closest(".op"); if (b) answer(+b.dataset.i); });
   // トレース表の行が増えたら、解析ゲージをためる(trace.js は書き換えずに、クリックを外から見張る)
   $("#qbody").addEventListener("click", (e) => {
-    if (!e.target.closest(".trace-add, .trace-undo, .var, .cond, .trace-del")) return;
+    if (!e.target.closest(".trace-add, .trace-undo, .var, .cond, .trace-del, .trace-addval, .trace-addtf")) return;
     setTimeout(() => {   // trace.js が表を描き直したあとに数える
       const rows = document.querySelectorAll("#qbody .trace-table tbody tr").length;
       const up = rows > st.traceRows;
@@ -1133,6 +1135,7 @@
   $("#anaBack").onclick = () => show("#title");
   $("#bgmBtn").onclick = () => { S.bgm = !S.bgm; save(); renderTitle(); };
   $("#shufBtn").onclick = () => { S.shuf = !S.shuf; save(); renderTitle(); };
+  $("#assistBtn").onclick = () => { S.assist = !S.assist; save(); renderTitle(); toast(S.assist ? "トレース補助ON:変数や if・while をタップで列にできます" : "トレース補助OFF:列は自分で足す本番形式です"); };
   $("#tmodeBtn").onclick = () => { S.tmode = termTyping() ? "choice" : "type"; save(); renderTitle(); };
   addEventListener("keydown", (e) => {
     if ($("#play").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
