@@ -11,6 +11,8 @@
   const B = document.body;
   const QA = (window.QUESTIONS || []).filter((q) => q.choices && q.choices.length);  // 科目A
   const QB = window.KAMOKU_B || [];                                                 // 科目B
+  // 科目Bかどうかは「科目Bのデータに入っているか」で見分ける(セキュリティの問題はプログラムがないので、q.code では見分けられない)
+  const QB_SET = new Set(QB), isB = (q) => QB_SET.has(q);
   const EX = window.EXPLANATIONS || {};
 
   const T = window.DopaTerms || { cards: [] };   // 用語カード(js/dopa-terms.js)
@@ -429,7 +431,7 @@
     // ルール「制限時間」:科目Aは1問30秒、科目Bは3分。0になったら時間切れ(不正解)
     $("#timer").hidden = st.rule !== "time";
     if (st.rule === "time") {
-      const lim = (q.code ? 180 : q.typing ? 60 : 30) * 1000, t0 = Date.now();
+      const lim = (isB(q) ? 180 : q.typing ? 60 : 30) * 1000, t0 = Date.now();
       st.timerId = setInterval(() => {
         const left = 1 - (Date.now() - t0) / lim;
         $("#timer i").style.width = Math.max(0, left * 100) + "%";
@@ -963,7 +965,7 @@
         ul.append(li);
       });
       const drill = el("button", "drill", "この" + weakQ.length + "問で特訓する");
-      const onlyA = weakQ.filter((q) => !q.code);   // 科目Bは長いのでボス戦で。特訓は科目Aだけにする
+      const onlyA = weakQ.filter((q) => !isB(q));   // 科目Bは長いのでボス戦で。特訓は科目Aだけにする
       drill.textContent = onlyA.length ? "科目Aの" + onlyA.length + "問で特訓する" : "科目Bの苦手はボス戦で出ます";
       drill.disabled = !onlyA.length;
       drill.onclick = () => start("drill", onlyA);
@@ -984,7 +986,7 @@
         li.append(txt, done); ul.append(li);
       });
       body.append(ul);
-      const fa = fl.filter((q) => !q.code), fb = fl.filter((q) => q.code);
+      const fa = fl.filter((q) => !isB(q)), fb = fl.filter(isB);
       if (fa.length) { const b = el("button", "drill", "印の科目A " + fa.length + "問で特訓する"); b.onclick = () => start("drill", fa); body.append(b); }
       if (fb.length) { const b = el("button", "drill sub", "印の科目B " + fb.length + "問でボス戦"); b.onclick = () => start("boss", fb.slice(0, BOSS_HP)); body.append(b); }
     }
