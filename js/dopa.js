@@ -430,6 +430,7 @@
   // ===================================================================
   // 10. 出題(問題文・図・表・プログラム・選択肢を組み立てる)
   // ===================================================================
+  let lastMouse = [-99, -99], hoverFrom = [-99, -99];   // 選択肢の水色の枠用:最後のマウスの位置と、問題が出たときの位置
   const el = (tag, cl, text) => { const e = document.createElement(tag); if (cl) e.className = cl; if (text != null) e.textContent = text; return e; };
   const next = () => {
     if (!st.queue.length) return end();
@@ -472,6 +473,7 @@
     st.order = q.choices.map((_, i) => i);
     if (S.shuf) shuffle(st.order);
     const box = $("#opts"); box.innerHTML = "";
+    box.classList.remove("hoverok"); hoverFrom = lastMouse;   // 新しい問題では、マウスを動かすまで枠を出さない
     $("#flag").hidden = q.kind === "term";   // 用語カードは自己分析の一覧に入らないので、印は出さない
     if (q.typing) { renderTyped(q); st.order = [0]; }
     else st.order.forEach((i, pos) => {
@@ -1150,6 +1152,12 @@
   // ===================================================================
   document.querySelectorAll(".mode").forEach((b) => (b.onclick = () => start(b.dataset.m)));
   document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.n = b.dataset.n === "r" ? "r" : +b.dataset.n; save(); renderTitle(); }));
+  // マウスの位置を覚えておき、問題が出たときの位置から少し動いたら、選択肢の水色の枠を出してよい
+  addEventListener("mousemove", (e) => {
+    lastMouse = [e.clientX, e.clientY];
+    const o = $("#opts");
+    if (!o.classList.contains("hoverok") && Math.hypot(e.clientX - hoverFrom[0], e.clientY - hoverFrom[1]) > 4) o.classList.add("hoverok");
+  });
   $("#opts").addEventListener("click", (e) => { const b = e.target.closest(".op"); if (b) answer(+b.dataset.i); });
   // トレース表の行が増えたら、解析ゲージをためる(trace.js は書き換えずに、クリックを外から見張る)
   $("#qbody").addEventListener("click", (e) => {

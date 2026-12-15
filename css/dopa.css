@@ -89,7 +89,8 @@ pre.fig { color: var(--ink); }
 .qimg { display: block; max-width: 100%; height: auto; background: #fff; border-radius: 8px; padding: 6px; margin-top: 12px; }
 #opts { display: grid; gap: 10px; }
 .op { display: flex; gap: 12px; align-items: center; text-align: left; background: var(--panel2); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; min-height: 52px; transition: transform .12s, border-color .2s, background .2s; }
-.op:hover { border-color: var(--cy); transform: translateY(-2px); }
+/* マウスを乗せたときの水色の枠。タッチ画面では出さず、PCでも問題が出たあとにマウスを動かしたときだけ(#opts.hoverok) */
+@media (hover: hover) and (pointer: fine) { #opts.hoverok .op:hover { border-color: var(--cy); transform: translateY(-2px); } }
 .op .n { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--bg); font-family: "Dela Gothic One", sans-serif; color: var(--cy); }
 .op img { max-width: 100%; height: auto; background: #fff; border-radius: 6px; padding: 4px; }
 .op.ok { background: #0f3d2c; border-color: var(--ok); }
