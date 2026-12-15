@@ -380,7 +380,8 @@
   const BOSSES = ["バグキング", "デッドロック大帝", "メモリリーク将軍", "無限ループ魔王", "ヌルポ伯爵"];
   // m … "normal" / "survival" / "boss" / "drill"(自己分析の苦手問題で特訓)。drill のときは list に問題を渡す
   // mod … スロットで出た { rule:ルール, mult:倍率 }。自由に選んだときは「ふつう・×1」
-  const start = (m, given, mod) => {
+  // solo … 自己分析から1問だけ解くとき true。間違えても最後にもう一度出さず、終わったら自己分析に戻る
+  const start = (m, given, mod, solo) => {
     mod = mod || { rule: "none", mult: 1 };
     if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 音なしで続ける */ }
     const boss = m === "boss";
@@ -409,7 +410,7 @@
     const lives = mod.rule === "life1" ? 1 : m === "survival" ? 5 : 3;
     st = { m, given, queue: list.slice(), retry: new Set(), miss: [], dopa: 0, shown: 0, combo: 0, max: 0, ok: 0, first: 0, lv: 1, n: 0,
       total: list.length, lock: false, playing: true, bhp: BOSS_HP, life: lives, maxLife: lives, reflected: new Set(),
-      rule: mod.rule, mult: mod.mult, lifeMode: boss || m === "survival" || mod.rule === "life1" };
+      rule: mod.rule, mult: mod.mult, lifeMode: boss || m === "survival" || mod.rule === "life1", solo: !!solo };
     $("#bossp").hidden = !boss;
     $("#bsvg").classList.remove("dead", "hit");
     $("#bsvg").style.filter = "hue-rotate(" + (S.wins * 70) % 360 + "deg)";   // 倒すたびにボスの色が変わる
@@ -669,7 +670,7 @@
         setTimeout(() => { $("#bsvg").classList.add("dead"); flash(); sFan(); for (let k = 0; k < 8; k++) setTimeout(() => burst(90, Math.random() * innerWidth, Math.random() * innerHeight * 0.6), k * 150); popup("ボス撃破!!", "#ffd23f"); }, 500);
       }
       // 科目Bは正解しても「解き方のポイント」を読んでから進む。科目Aはテンポ重視で自動で次へ
-      if (boss || q.typing) showEx(q, true, st.won);   // 打ち込みは正解でもAIのひとことと意味を見てから進む
+      if (boss || q.typing || st.solo) showEx(q, true, st.won);   // 1問だけ解くときも、正解したら解説を読んでから戻る   // 打ち込みは正解でもAIのひとことと意味を見てから進む
       else setTimeout(next, (s >= 3 ? 900 : 650) + (st.ok % 3 === 0 ? 500 : 0));
     } else {
       if (i >= 0) btnOf(i).classList.add("ng");
@@ -682,7 +683,7 @@
       B.className = cls(); sNg();
       const lifeMode = st.lifeMode;
       if (lifeMode) { st.life--; flash(true); shake(); popup(st.life > 0 ? (boss ? "ダメージを受けた!" : "ミス! のこり♥" + st.life) : "力尽きた…", "#ff5a5a"); }
-      if (st.m !== "survival") { st.retry.add(q); st.queue.push(q); }   // ノーマル・ボスは、間違えた問題を最後にもう一度出す
+      if (st.m !== "survival" && !st.solo) { st.retry.add(q); st.queue.push(q); }   // ノーマル・ボスは、間違えた問題を最後にもう一度出す
       save(); hud();
       showEx(q, false, lifeMode && st.life <= 0);
     }
@@ -767,6 +768,11 @@
   // ===================================================================
   const end = () => {
     st.playing = false; st.wait = false; clearTimeout(bgmT); stopTimer();
+    if (st.solo) {   // 1問だけ解いたときは、結果画面を出さずに自己分析の同じタブへ戻る
+      B.className = "s0"; show("#analysis"); renderAnalysis();
+      toast(st.ok ? "⭕ 正解! 自己分析に戻りました" : "❌ まちがい… 復習に入れました");
+      return;
+    }
     if (st.n >= 3 || st.m === "boss") { S.spins++; save(); setTimeout(() => toast("🎰 スピン +1回(のこり" + S.spins + "回)"), 700); }   // 遊ぶ → 回す → 遊ぶ のループ
     B.className = "s0"; show("#result");
     const boss = st.m === "boss", answered = st.n || 1;
@@ -962,6 +968,44 @@
   const ANA_TABS = [["field", "分野・解いた数"], ["weak", "苦手"], ["flag", "🔖 あとで"], ["memo", "理由・メモ"]];
   let anaTab = "field";
   try { anaTab = localStorage.getItem("dopa-fe:anaTab") || "field"; } catch (e) { /* 使えなければ最初のタブ */ }
+  // 苦手・あとで調べるの1問を押したときに開く欄:「この問題を解く」「答えと解説を見る」
+  const peekOf = (q) => {   // 解かずに読む:問題文・表・プログラム・選択肢(冊子の順)・正解・解説
+    const box = el("div", "peek");
+    if (q.title) box.append(el("b", "", q.title));
+    box.append(el("div", "stem", q.stem));
+    if (q.figure) box.append(el("pre", "fig", q.figure));
+    for (const t of q.tables || []) {
+      const w = el("div", "tblwrap"), tb = el("table");
+      if (t.head) { const tr = el("tr"); t.head.forEach((h) => tr.append(el("th", "", h))); tb.append(tr); }
+      (t.rows || []).forEach((r) => { const tr = el("tr"); r.forEach((c) => tr.append(el("td", "", c))); tb.append(tr); });
+      w.append(tb); box.append(w);
+    }
+    for (const im of q.images || []) { const i = el("img", "qimg"); i.src = im.src; i.alt = im.alt || ""; box.append(i); }
+    if (q.code) box.append(el("pre", "code", q.code));
+    const ol = el("ol", "peekc");
+    q.choices.forEach((c, i) => ol.append(el("li", i === q.answer ? "ans" : "", (q.choiceImages && q.choiceImages[i] ? "(図)" : "") + c)));
+    box.append(ol, el("div", "peeka", "正解:" + (q.answer + 1)));
+    const why = EX[q.id] || q.point;
+    if (why) box.append(el("div", "why", why));
+    return box;
+  };
+  const openRow = (li, q) => {
+    li.classList.add("openable");
+    const acts = el("div", "qacts"); acts.hidden = true;
+    const solve = el("button", "", isB(q) ? "この問題を解く(トレース表つき)" : "この問題を解く");
+    const look = el("button", "sub", "答えと解説を見る");
+    let peek = null;
+    solve.onclick = (e) => { e.stopPropagation(); start("drill", [q], null, true); };
+    look.onclick = (e) => {
+      e.stopPropagation();
+      if (peek) { peek.remove(); peek = null; look.textContent = "答えと解説を見る"; return; }
+      peek = peekOf(q); acts.append(peek); look.textContent = "答えと解説を閉じる";
+    };
+    acts.append(solve, look);
+    li.append(acts);
+    li.addEventListener("click", (e) => { if (e.target.closest("button, .peek")) return; acts.hidden = !acts.hidden; li.classList.toggle("open", !acts.hidden); });
+  };
+
   const renderAnalysis = () => {
     const root = $("#anaBody"); root.innerHTML = "";
     let body = root;   // いま書き込む場所。下でタブの中身(P.field など)に切りかえていく
@@ -1052,6 +1096,7 @@
       weakQ.forEach((q) => {
         const r = S.rec[q.id], li = el("li", "", shortQ(q));
         li.append(el("small", "", yearLabel(q) + " 問" + q.no + " ・ " + field(q) + " ・ 正解率 " + pct(r.c, r.c + r.w) + "%(" + r.c + "/" + (r.c + r.w) + ")"));
+        openRow(li, q);
         ul.append(li);
       });
       const drill = el("button", "drill", "この" + weakQ.length + "問で特訓する");
@@ -1074,7 +1119,7 @@
         txt.append(el("small", "", yearLabel(q) + " 問" + q.no + " ・ " + field(q)));
         const done = el("button", "", "調べた!");
         done.onclick = () => { setFlag(q, false); toast("✔ 調べた!印を外しました"); tone(1000, 0, 0.1, "triangle", 0.07); renderAnalysis(); };
-        li.append(txt, done); ul.append(li);
+        li.append(txt, done); openRow(li, q); ul.append(li);
       });
       body.append(ul);
       const fa = fl.filter((q) => !isB(q)), fb = fl.filter(isB);
