@@ -96,5 +96,5 @@
   // 打ち込み:自分の言葉で意味を書く。choices には正しい意味を1つだけ入れておく(正解を表示するのに使う)
   const toTyped = (card) => ({ id: card.id, tag: card.tag, kind: "term", typing: true, card, stem: "「" + frontTerm(card.term) + "」の意味を、自分の言葉で書いてください", choices: [card.meanings[0]], answer: 0, point: explainText(card) });
 
-  window.DopaTerms = { cards, byTerm, frontTerm, notesOf, keywordsOf, grade, toChoice, toTyped };
+  window.DopaTerms = { cards, byTerm, frontTerm, notesOf, keywordsOf, grade, toChoice, toTyped, explainText };
 })();

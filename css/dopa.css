@@ -314,6 +314,19 @@ body.rush .slot { border-color: #fff; background: linear-gradient(120deg, #5a0a5
 #copyQ, #flag { flex: none; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 2px solid var(--line); background: var(--panel2); font-size: 14px; font-weight: 700; color: var(--sub); }
 #flag[aria-pressed="true"] { border-color: var(--gold); background: #3a2a0a; color: var(--gold); }
 .wlist li.flagrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+/* 用語の覚えた状況 */
+.tsum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.tsum div { background: var(--panel2); border-radius: 10px; padding: 6px 10px; }
+.tsum small { display: block; font-size: 12px; color: var(--sub); }
+.tsum b { font-family: "Dela Gothic One", sans-serif; font-weight: 400; font-size: 22px; }
+.tlvbar { display: flex; height: 12px; border-radius: 8px; overflow: hidden; background: #120e2a; margin-bottom: 10px; }
+.tsum .t-perfect b, .tlvbar .t-perfect { color: var(--gold); background-color: transparent; } .tlvbar i.t-perfect { background: var(--gold); }
+.tsum .t-good b { color: var(--ok); } .tlvbar i.t-good { background: var(--ok); }
+.tsum .t-shaky b { color: var(--ng); } .tlvbar i.t-shaky { background: var(--ng); }
+.tlvbar i.t-new { background: transparent; }
+.tgroup { margin-top: 10px; } .tgroup summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.tgroup.t-shaky summary { color: #ffb0b0; } .tgroup.t-good summary { color: var(--ok); } .tgroup.t-perfect summary { color: var(--gold); } .tgroup.t-new summary { color: var(--sub); }
+.tlist li b { font-size: 15px; } .tmeaning .why { margin-top: 6px; font-size: 14px; white-space: pre-wrap; }
 /* 苦手・あとでの1問を開く */
 .wlist li.openable { cursor: pointer; }
 .wlist li.openable:hover, .wlist li.open { outline: 2px solid var(--cy); }

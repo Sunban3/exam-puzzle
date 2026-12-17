@@ -967,7 +967,7 @@
   const shortQ = (q) => { const t = q.title || q.stem.split("\n")[0]; return t.length > 50 ? t.slice(0, 50) + "…" : t; };
 
   // 自己分析はタブで切り替える。最後に見たタブはこの端末に覚えておく(同期はしない)
-  const ANA_TABS = [["field", "分野・解いた数"], ["weak", "苦手"], ["flag", "🔖 あとで"], ["memo", "理由・メモ"]];
+  const ANA_TABS = [["field", "分野・解いた数"], ["term", "用語"], ["weak", "苦手"], ["flag", "🔖 あとで"], ["memo", "理由・メモ"]];
   let anaTab = "field";
   try { anaTab = localStorage.getItem("dopa-fe:anaTab") || "field"; } catch (e) { /* 使えなければ最初のタブ */ }
   // 苦手・あとで調べるの1問を押したときに開く欄:「この問題を解く」「答えと解説を見る」
@@ -1008,11 +1008,64 @@
     li.addEventListener("click", (e) => { if (e.target.closest("button, .peek")) return; acts.hidden = !acts.hidden; li.classList.toggle("open", !acts.hidden); });
   };
 
+  // 用語の覚えた状況:「何回続けて正解しているか」(rec.s)で4段階に分ける。間違えると s は0に戻る
+  const TERM_LV = [
+    ["shaky", "🤔 あやしい", "最後に答えたとき間違えた", true],
+    ["good", "✅ 覚えてそう", "1〜2回続けて正解", true],
+    ["perfect", "🏆 完璧", "3回以上続けて正解", false],
+    ["new", "⬜ まだ", "用語モードで一度も出ていない", false],
+  ];   // [キー, 名前, 説明, 最初から開いておくか]
+  const termLv = (c) => { const r = S.rec[c.id]; return !r ? "new" : r.s >= 3 ? "perfect" : r.s >= 1 ? "good" : "shaky"; };
+  const renderTermTab = (body) => {
+    const groups = { shaky: [], good: [], perfect: [], new: [] };
+    T.cards.forEach((c) => groups[termLv(c)].push(c));
+    // 上に4つの数と、割合のバー
+    const sum = el("div", "tsum"), bar = el("div", "tlvbar");
+    ["perfect", "good", "shaky", "new"].forEach((k) => {
+      const lv = TERM_LV.find((x) => x[0] === k), n = groups[k].length;
+      const d = el("div", "t-" + k); d.append(el("small", "", lv[1]), el("b", "", String(n))); sum.append(d);
+      const i = el("i", "t-" + k); i.style.width = (n / T.cards.length) * 100 + "%"; bar.append(i);
+    });
+    body.append(sum, bar);
+    // あやしい用語だけで用語モード(多すぎると大変なので20語まで)
+    const shaky = groups.shaky.filter((c) => !(termTyping() && !(window.DopaSync && window.DopaSync.isLoggedIn())) || T.keywordsOf(c));
+    const go = el("button", "drill", shaky.length ? "🤔 あやしい用語" + Math.min(20, shaky.length) + "語で用語モード" : "あやしい用語はありません");
+    go.disabled = !shaky.length;
+    go.onclick = () => start("term", shuffle(shaky.slice()).slice(0, 20).map((c) => (termTyping() ? T.toTyped(c) : T.toChoice(c))));
+    body.append(go);
+    // 段階ごとの一覧(あやしい → 覚えてそう → 完璧 → まだ)。押すと意味・語源などが開く
+    TERM_LV.forEach(([k, name, desc, open]) => {
+      const list = groups[k];
+      if (k !== "new") list.sort((a, b) => (S.rec[b.id].w - S.rec[a.id].w) || a.term.localeCompare(b.term, "ja"));
+      const d = el("details", "tgroup t-" + k); d.open = open && list.length > 0;
+      d.append(el("summary", "", name + " " + list.length + "語 ・ " + desc));
+      const ul = el("ul", "wlist tlist");
+      // 「まだ」は数が多いので、開いたときに初めて中身を作る(最初の表示を軽くするため)
+      const fill = () => {
+        if (ul.childElementCount) return;
+        list.forEach((c) => {
+          const r = S.rec[c.id], li = el("li", "openable");
+          li.append(el("b", "", T.frontTerm(c.term)));
+          li.append(el("small", "", (r ? "正解 " + r.c + " / " + (r.c + r.w) + "回 ・ " : "") + field(c)));
+          const more = el("div", "tmeaning"); more.hidden = true;
+          li.onclick = () => {
+            if (!more.childElementCount) more.append(el("div", "why", T.explainText(c)));   // 意味・語源・まちがえやすい用語
+            more.hidden = !more.hidden; li.classList.toggle("open", !more.hidden);
+          };
+          li.append(more); ul.append(li);
+        });
+      };
+      if (d.open) fill();
+      d.addEventListener("toggle", () => { if (d.open) fill(); });
+      d.append(ul); body.append(d);
+    });
+  };
+
   const renderAnalysis = () => {
     const root = $("#anaBody"); root.innerHTML = "";
     let body = root;   // いま書き込む場所。下でタブの中身(P.field など)に切りかえていく
     const done = ALL.filter((q) => S.rec[q.id]);
-    if (!done.length) { body.append(el("p", "note", "まだ記録がありません。ノーマルかボス戦を1回遊ぶと、ここに分析が出ます。")); return; }
+    if (!Object.keys(S.rec).length) { body.append(el("p", "note", "まだ記録がありません。ノーマルかボス戦を1回遊ぶと、ここに分析が出ます。")); return; }
 
     // --- 全体 ---
     let c = 0, w = 0; done.forEach((q) => { c += S.rec[q.id].c; w += S.rec[q.id].w; });
@@ -1068,6 +1121,10 @@
     body.append(el("p", "note", "「解いた」は1回でも答えた問題の数(何回解いても1問)。" + MIN + "回以上答えた分野だけ、得意(80%以上)・苦手(60%未満)を判定します"));
     body.append(head("科目A(" + sumOf(false) + ")"), fieldBars(listOf(false)));
     body.append(head("科目B(" + sumOf(true) + ")"), fieldBars(listOf(true)));
+
+    // --- 用語の覚えた状況 ---
+    body = P.term;
+    renderTermTab(body);
 
     body = P.memo;
 
